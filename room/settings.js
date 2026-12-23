@@ -115,7 +115,7 @@ x-bench-key: &lt;BENCH_INGEST_KEY&gt;
       <p class="dim">${a.desktopMode ? (a.attached ? 'The room is your desktop now.' : 'The room couldn’t join the Windows desktop, so it’s running as a window.') : 'The room runs as a normal window.'} Ctrl+Alt+Space works like Win+D: it shows the room, press again to bring your windows back.</p></div>
       <div class="grp">${check('Start with Windows', 'x-login', a.startAtLogin)}<div class="row3">${field('Show the room', 'x-hotkey', a.hotkey || 'Control+Alt+Space')}${field('Find anything', 'x-find', a.findKey || 'Control+Alt+K')}${field('Save a thought', 'x-note', a.noteKey || 'Control+Alt+N')}</div><p class="dim">These work in every program. ${a.indexed ? Number(a.indexed).toLocaleString() + ' files and folders are in the search.' : 'The file list is being read for the first time.'} <button class="lnk" data-act="reindex">Read it again</button></p>
       ${check('Send the room back when I open an app from it', 'x-hide', a.hideOnLaunch)}
-      ${check('Pictures of my open windows on the line. They stay in memory on this laptop.', 'x-pics', a.linePics)}${check('Look for a new Muri once a day', 'x-up', a.lookForUpdates)}
+      ${check('Pictures of my open windows in the box. They stay in memory on this laptop.', 'x-pics', a.linePics)}${check('Look for a new Muri once a day', 'x-up', a.lookForUpdates)}
       <div class="acts"><button class="btn pri" data-act="save-app">Save</button><button class="btn" data-act="do-checkup">Check-up</button><button class="btn" data-act="app-folder">Open the data folder</button><button class="btn" data-act="app-quit">Quit the app</button></div></div>`;
   },
   backup() {

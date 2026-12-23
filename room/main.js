@@ -23,7 +23,7 @@ import * as TH from './thoughts.js';
 import { initPickup, openPickup, closePickup, refreshPickup, isOpen as pickupOpen } from './pickup.js';
 import { initSheet, openRoom, openThing, closeSheet, isOpen as sheetOpen, openId, refresh as refreshSheet, launch, startProject } from './sheet.js';
 import { gmailOn, loadGmail } from './feeds.js';
-import { createLine } from './line.js';
+import { createWindows } from './windows.js';
 import { createMats } from './mats.js';
 import { createFocus } from './focus.js';
 import { createClosing } from './closing.js';
@@ -289,7 +289,7 @@ put(clock.group, BX - 0.98, Y, BZ - 0.325, 0, 0.1); clock.group.scale.setScalar(
 function task() { const r = P.room(focusOn), b = blocksFor(mode).filter((x) => x.state !== 'done').sort((p, q) => (q.state === 'needs_you') - (p.state === 'needs_you'))[0]; if (r) return { title: r.next || r.left || r.name, of: r.next || r.left ? r.name : '', color: P.floorOf(r.floor).color, steps: TH.forRoom(r.id).slice(0, 3).map((x) => x.text) }; if (level() < 3) { const w = onTheBench(); return { title: w.now, of: w.of, color: '#1a8f7d', steps: [] }; } const l = clock.label(); if (l && l !== 'Focus') return { title: l, of: '', color: '#2450cf', steps: [] }; return b ? { title: b.next_action || b.title, of: b.next_action ? b.title : '', color: MODE_INFO[mode].color, steps: [] } : { title: 'One thing', of: '', color: '#1a8f7d', steps: [] }; }
 // with less on your plate the board shows one thing: what you wrote, or the next step of the project you touched last
 function onTheBench() { if (level() === 1) return { now: lsGet('oneThing', '') || 'Tap to write your one thing', next: '', of: '' }; const r = [...P.rooms()].filter((x) => !x.special && x.state !== 'done' && x.next).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)); return { now: r[0]?.next || 'Pull a drawer and write the next step', next: r[1]?.next || '', of: r[0]?.name || '' }; }
-let focusWas = false; function syncFocus() { const on = clock.running() && lsGet('focusDark', true); if (on === focusWas) return; focusWas = on; if (!on) focusOn = ''; focus.set(on, on ? task() : null); if (started) { lineUp(); closing.check(); } if (on && started && !mats.state.id && ['room', 'bench'].includes(view) && !plan.state.open) goTo('card'); if (!on && view === 'card' && !closing.mode()) goTo('bench'); }
+let focusWas = false; function syncFocus() { const on = clock.running() && lsGet('focusDark', true); if (on === focusWas) return; focusWas = on; if (!on) focusOn = ''; focus.set(on, on ? task() : null); if (started) { closing.check(); } if (on && started && !mats.state.id && ['room', 'bench'].includes(view) && !plan.state.open) goTo('card'); if (!on && view === 'card' && !closing.mode()) goTo('bench'); }
 function updateClock() {
   const d = new Date(); const time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   const bl = blocksFor(mode).filter((b) => b.state !== 'done').sort((a, b) => (b.state === 'needs_you') - (a.state === 'needs_you'));
@@ -516,8 +516,8 @@ bakeStatic();
 const unaction = (o) => { const i = actions.indexOf(o); if (i >= 0) actions.splice(i, 1); delete o.userData.action; };
 const kit = { M, BX, BZ, Y, BTOP, bench, action, unaction, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced() }; const tell = (a, b) => toast(a, b), inBench = (g) => zone('bench', g);
 const winDo = async (what, h) => (APP?.winDo ? APP.winDo(what, h) : { ok: false, error: 'Only in the app' });
-const line = createLine({ ...kit, parent: room, hooks: { act: winDo, toast: tell, more: () => openPalette() } });
-const mats = createMats({ ...kit, line, hooks: { clear: (on) => clear('mat', on), act: async (w, h) => { const r = await winDo(w, h); if (!r.ok) toast('Not opened', r.error); }, zoned: inBench, open: async (p) => { const r = await openTarget(p); if (!r.ok) toast('Not opened', r.msg); }, plan: (id) => unrollPlan(id), launch: (t) => launch(t), write: (id) => closing.write(id, 'Where did you stop?', 'note'), start: (id) => { mats.starting(id); startProject(id); },
+const wins = createWindows({ ...kit, hooks: { act: winDo, toast: tell, changed: () => mats.windows(), menu: APP?.windowMenu && ((h) => APP.windowMenu(h)), spot: (o) => project(o.getWorldPosition(new THREE.Vector3())) } });
+const mats = createMats({ ...kit, wins, hooks: { clear: (on) => clear('mat', on), act: async (w, h) => { const r = await winDo(w, h); if (!r.ok) toast('Not opened', r.error); }, zoned: inBench, open: async (p) => { const r = await openTarget(p); if (!r.ok) toast('Not opened', r.msg); }, plan: (id) => unrollPlan(id), launch: (t) => launch(t), write: (id) => closing.write(id, 'Where did you stop?', 'note'), start: (id) => { mats.starting(id); startProject(id); },
   folder: async (id) => { const r0 = P.room(id); if (r0.dir) { const x = await APP.openWith('folder', r0.dir); return x.ok ? undefined : toast('Not opened', x.error); } const d = await APP.pickFolder(''); if (!d) return; P.saveRoom({ id, dir: d, kit: (r0.kit || []).length ? r0.kit : ['folder'] }); mats.redo(); }, focus: (id) => { focusOn = id; clock.set(50, P.room(id)?.name || 'Focus'); } } });
 let focusOn = '';
 const focus = createFocus({ ...kit, scene, camera, renderer, post: () => composer, tray, phone: PHONE, flat: LINES, relight: () => { if (sc === 'room') lightRoom(amb); clock.glow(focus.state.k); document.body.classList.toggle('nite', LINES || focus.state.k > 0.5 || amb < 0.4); kick(); }, hooks: { waiting: () => letters.waiting(), matOut: () => !!mats.state.id, clear: (on) => clear('focus', on), toast: tell, zoned: inBench } });
@@ -525,8 +525,7 @@ const closing = createClosing({ ...kit, hooks: { clear: (on, wait) => (on || !wa
 const radio = createRadio({ ...kit, hooks: { volume: (v) => { if (APP?.volume) APP.volume(v); else MU.volume(v); } } }); put(radio.group, BX + 0.22, Y, BZ - 0.31, 0, -0.04); radio.group.scale.setScalar(0.95); bench.add(action(radio.group, 'Radio · volume, battery, Wi-Fi', ''));
 const parcel = createParcel({ ...kit, parent: room, at: { x: stool.position.x, y: 0.701, z: stool.position.z, ry: 0.25 } });
 const tag = createTag({ cork, M, x: 1.03, y: 0.235, action, kick: () => kick() });
-const lineUp = (v = view) => line.place(v, start.busy() || focus.state.on || (v !== 'room' && plan.state.open));
-const start = createStart({ ...kit, hooks: { clear: (on) => clear('start', on), go: (v) => goTo(v), zoned: inBench, drawers: () => mats.ids(), level: () => setLevel(), named: () => { roomsChanged(null); refresh(true); }, things: () => ({ line: line.root, stand, lamp: focus.lamp, drawer: mats.fronts[0], tray, keys: keyObjs[0], crate }), done: () => { closing.check(); if (view !== 'room') goTo('room'); } } });
+const start = createStart({ ...kit, hooks: { clear: (on) => clear('start', on), go: (v) => goTo(v), zoned: inBench, drawers: () => mats.ids(), level: () => setLevel(), named: () => { roomsChanged(null); refresh(true); }, things: () => ({ box: wins.root, stand, lamp: focus.lamp, drawer: mats.fronts[0], tray, keys: keyObjs[0], crate }), done: () => { closing.check(); if (view !== 'room') goTo('room'); } } });
 // how much is set out: 1 a few things, 2 a fair amount, 3 a lot
 function setLevel() { const n = level(); CLEARS.level = n === 1 ? [tray, ...blockObjs, ...keyObjs, mats.cabinet, ...mats.fronts, crate] : n === 2 ? [...blockObjs, ...keyObjs, crate] : []; document.body.dataset.level = n; if (n === 1 && mats.state.id) rollUp(); clear('level', n < 3); updateClock(); updateHud(); }
 function rollOut(id) { if (level() === 1) { visit(id); return Promise.resolve(); } if (plan.state.open) plan.close(true); if (sc !== 'room' || view !== 'mat') goTo('mat'); lsSet('mat', id); closing.check(); setTimeout(() => closing.check(), 50); return mats.open(id).then(() => { bar2(); mats.windows(); }); }
@@ -622,7 +621,7 @@ function crossfade(swap) { // freeze the last frame over the page, change scenes
 function goTo(name, o = {}) {
   if (name === 'inbox') return goInbox(); if (!known(name) && name !== 'place') return; if (name === view && name !== 'place' && !o.force && started) return;
   const from = view, toHouse = name === 'house' || name === 'place'; if (name !== 'room') closePickup();
-  if (from === 'kick' && name !== 'kick') game.stop(); if (from === 'plan' && name !== 'plan' && plan.state.open) plan.close(true); if (from === 'letter' && name !== 'letter') letters.close(); lineUp(name); if (!toHouse && sheetOpen() && name !== 'shelf') closeSheet(true); if (name === 'house' && sheetOpen()) closeSheet(true);
+  if (from === 'kick' && name !== 'kick') game.stop(); if (from === 'plan' && name !== 'plan' && plan.state.open) plan.close(true); if (from === 'letter' && name !== 'letter') letters.close(); if (!toHouse && sheetOpen() && name !== 'shelf') closeSheet(true); if (name === 'house' && sheetOpen()) closeSheet(true);
   if (toHouse) buildHouse(); view = name; if (!toHouse) house.liftTo('studio'); if (!PASSING.includes(name)) lsSet('view', name); hoverZone = null; tip.style.opacity = 0;
   try { history.replaceState(null, '', '#' + (name === 'place' ? 'house' : name)); } catch (e) { /* sandboxed */ }
   updateHud(); const quick = o.jump;
@@ -701,7 +700,7 @@ function deliver(to) {
   });
 }
 // the bench clears itself for a blueprint, a mat, or one card: things shrink into the wood one after another, and come back after
-const paperwork = [...blockObjs, ...keyObjs, notebook, pencil, cup, mug, stand]; const CLEARS = { mat: [tray, ...paperwork], focus: paperwork, card: paperwork, plan: [clock.group, tray, ...paperwork.slice(0, -1), radio.group, focus.lamp, mats.group] }; CLEARS.start = [tray, ...paperwork, radio.group, mats.cabinet, ...mats.fronts, crate]; const clears = {}, gone = new Set(), full = new Map(); const clutter = [...new Set(Object.values(CLEARS).flat())];
+const bigBox = [wins.root], paperwork = [...blockObjs, ...keyObjs, notebook, pencil, cup, mug, stand]; const CLEARS = { mat: [tray, ...paperwork], focus: paperwork, card: paperwork, plan: [...bigBox, clock.group, tray, ...paperwork.slice(0, -1), radio.group, focus.lamp, mats.group] }; CLEARS.start = [...bigBox, tray, ...paperwork, radio.group, mats.cabinet, ...mats.fronts, crate]; const clears = {}, gone = new Set(), full = new Map(); const clutter = [...new Set(Object.values(CLEARS).flat())];
 function clear(why, on) {
   clears[why] = on; if (why === 'plan' && started) setTimeout(() => closing.check(), 40); const want = new Set(Object.keys(clears).filter((k) => clears[k]).flatMap((k) => CLEARS[k])); let i = 0; clutter.forEach((o) => {
     const off = want.has(o); if (off === gone.has(o)) return; if (!full.has(o)) full.set(o, o.scale.x); if (off) gone.add(o); else gone.delete(o); const s = full.get(o); animate(reduced() ? 1 : off ? 240 : 420, (k) => { const e = off ? 1 - k * k : backOut(k); o.scale.setScalar(Math.max(0.0001, e * s)); o.visible = e > 0.01; }, reduced() ? 0 : i++ * 22 + (off ? 0 : 60), () => { const h = gone.has(o); o.scale.setScalar(h ? 0.0001 : s); o.visible = !h; });
@@ -764,7 +763,7 @@ const appHooks = {
 function saveThought(text) { const t = TH.add(text, mode); if (!t) return; refresh(true); if (sheetOpen()) refreshSheet(); toast(t.name ? 'Saved to ' + t.name : 'Saved to your inbox', t.text.slice(0, 60)); }
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { lineUp(); start.open(false); lineUp(); }, 60); }, tour: () => start.tour(level()), checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
+  ({ go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 function oneThing() { const was = lsGet('oneThing', ''); const el = $('#writer'); el.innerHTML = `<form><header><b>What’s the one thing?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><label>I want to finish<input id="s-0" autocomplete="off" maxlength="60" value="${escH(was)}"></label><footer>${was ? '<button type="button" class="lnk" data-w="done">It’s done</button>' : ''}<button class="btn pri">Put it on the bench</button></footer></form>`; el.classList.add('on'); setTimeout(() => $('#s-0').select(), 30); const shut = () => { el.classList.remove('on'); updateClock(); }; el.onclick = (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w === 'done') { lsSet('oneThing', ''); toast('Done', was); } if (w || e.target === el) shut(); }; el.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') shut(); }; el.querySelector('form').onsubmit = (e) => { e.preventDefault(); lsSet('oneThing', $('#s-0').value.trim()); shut(); }; }
 function setLook(v) { lsSet('room3d', v === 'lines' ? 'lines' : 'real'); try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } if (v !== 'lines' && appCfg.softGL) return APP.softGL(false); location.reload(); }
@@ -818,7 +817,7 @@ addEventListener('keydown', (e) => {
   const c = e.key.toLowerCase(); if (c === 'd' && APP) return toggleDesktop(); if (c === 'l') return leftOff(); if (c === 'n') { e.preventDefault(); return openPalette('note'); } if (c === 'm') return MU.toggle();
   if (view === 'kick' && e.key === ' ') { e.preventDefault(); return; }
   if (e.key.startsWith('Arrow')) { e.preventDefault(); if (view === 'place') return neighbour(e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); return { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => zoomStep(1), ArrowDown: () => zoomStep(-1) }[e.key](); }
-  const k = { 1: 'room', 2: 'shelf', 3: 'wall', 4: 'bench', 5: 'board' }[e.key]; if (k) goTo(k);
+  if (c === 'w' && wins.ready()) return wins.open(); const k = { 1: 'room', 2: 'shelf', 3: 'wall', 4: 'bench', 5: 'board' }[e.key]; if (k) goTo(k);
   const m = { b: 'build', s: 'sell', c: 'create', o: 'ops' }[c]; if (m) switchMode(m);
 });
 
@@ -829,19 +828,17 @@ const seen = (h) => { let o = h.object; while (o) { if (!o.visible) return false
 function pick(cx, cy, list) { return aim(cx, cy).intersectObjects(list, true).find(seen); }
 function pickZone(cx, cy) { const r = aim(cx, cy).ray; return ray.intersectObjects([ball, ...Object.keys(zones).filter((z) => !zoneBoxes[z] || r.intersectsBox(zoneBoxes[z])).map((z) => zones[z])], true).find(seen); }
 function findAction(o) { while (o) { if (o.userData.action) return o; o = o.parent; } return null; }
-const tip = $('#tip'); const showTip = (t, e) => { if (!t || PHONE || view === 'clock') { tip.style.opacity = 0; return; } tip.textContent = t; tip.style.transform = `translate(${Math.min(e.clientX + 14, innerWidth - 230)}px, ${e.clientY + 18}px)`; tip.style.opacity = 1; };
+const boxTip = () => { const n = wins.list().length; return n ? n + (n === 1 ? ' open window' : ' open windows') + ' · W' : 'No open windows'; }; const tip = $('#tip'); const showTip = (t, e) => { if (!t || PHONE || view === 'clock') { tip.style.opacity = 0; return; } tip.textContent = t; tip.style.transform = `translate(${Math.min(e.clientX + 14, innerWidth - 230)}px, ${e.clientY + 18}px)`; tip.style.opacity = 1; };
 const cellTip = (c) => (c.r.special === 'new' ? 'New room on ' + P.floorOf(c.floor).name : c.r.special === 'more' ? 'More rooms' : c.id === '_studio' ? 'Room · your desktop' : c.id === '_mail' ? 'Mail' : c.r.name + ' · ' + P.STATES[c.r.state]); let hoverCell = null;
 canvas.addEventListener('pointermove', (e) => {
   mouse.x = e.clientX / innerWidth - 0.5; mouse.y = e.clientY / innerHeight - 0.5; if (tween) return;
   if (sc === 'house') { const c = house.pick(aim(e.clientX, e.clientY).ray); canvas.style.cursor = c ? 'pointer' : 'default'; if (c !== hoverCell && !PHONE) { [hoverCell, c].forEach((x) => { if (x) x.want = x.r.state === 'on' ? 1 : x.r.state === 'needs_you' ? 0.8 : x === c && !['new', 'more'].includes(x.r.special) ? 0.55 : 0; }); hoverCell = c; } showTip(c && view === 'house' ? cellTip(c) : '', e); return kick(); }
-  if (line.held()) { lineFar = Math.max(lineFar, Math.hypot(e.clientX - lineAt.sx, e.clientY - lineAt.sy)); const q = onLine(e); if (q) line.drag(q.x - lineAt.x, q.y - lineAt.y, ray.ray); return; }
-  if (['room', 'bench', 'card'].includes(view) && line.root.visible) { const p = line.of(pick(e.clientX, e.clientY, [line.root])?.object); if (p) { if (hoverZone) { hoverZone = null; placeOverlay(true); } canvas.style.cursor = 'pointer'; return showTip(line.tip(p) + (p === 'more' ? '' : ' · pull down to close'), e); } }
   if (view === 'room') {
-    const q = pick(e.clientX, e.clientY, [parcel.object(), radio.group].filter(Boolean)), h = q && q.object.userData.zone ? q : pickZone(e.clientX, e.clientY); const z = h ? h.object.userData.zone : null;
+    const q = pick(e.clientX, e.clientY, [parcel.object(), radio.group].filter(Boolean)), h = q && q.object.userData.zone ? q : pickZone(e.clientX, e.clientY); if (pick(e.clientX, e.clientY, [wins.root])) { if (hoverZone) { hoverZone = null; placeOverlay(true); } canvas.style.cursor = 'pointer'; return showTip(boxTip(), e); } const z = h ? h.object.userData.zone : null;
     if (z !== hoverZone) { hoverZone = z; canvas.style.cursor = z ? 'pointer' : 'default'; placeOverlay(true); }
     tip.style.opacity = 0; if (!custom.parallax) return;
   } else if (view === 'kick') { canvas.style.cursor = 'pointer'; return; }
-  else { const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object); canvas.style.cursor = a ? 'pointer' : 'default'; showTip(a ? a.userData.action.title : '', e); }
+  else { const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object); canvas.style.cursor = a ? 'pointer' : 'default'; showTip(a === wins.root ? boxTip() : a ? a.userData.action.title : '', e); }
   kick();
 });
 function tapHouse(c) {
@@ -850,23 +847,21 @@ function tapHouse(c) {
 }
 function newRoom(floor = 'build') { const id = P.newId('r'); P.saveRoom({ id, floor, name: 'New project', state: 'on', next: '', left: '', trail: [], links: [], bp: '', order: Date.now() }); roomsChanged(floor, true); visit(id); setTimeout(() => { const n = $('#r-name'); n?.focus(); n?.select(); }, 60); }
 canvas.addEventListener('pointerdown', (e) => { if (view === 'kick' && !tween) game.hit(aim(e.clientX, e.clientY).ray); });
-// a print of a window comes off the line with your hand; the radio's knob turns; a page on the mat lifts while you hold it
-const linePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -line.z), linePt = new THREE.Vector3(); let lineAt = null, linePulled = false, lineFar = 0; const onLine = (e) => aim(e.clientX, e.clientY).ray.intersectPlane(linePlane, linePt);
+// the radio's knob turns; a page on the mat lifts while you hold it
 canvas.addEventListener('pointerdown', (e) => {
-  linePulled = false; lineFar = 0; if (tween || e.button || sc !== 'room') return;
-  if (['room', 'bench', 'card'].includes(view) && line.root.visible) { const p = line.of(pick(e.clientX, e.clientY, [line.root])?.object); if (p && p !== 'more') { const q = onLine(e); if (!q) return; lineAt = q.clone(); lineAt.sx = e.clientX; lineAt.sy = e.clientY; line.grab(p); canvas.setPointerCapture(e.pointerId); tip.style.opacity = 0; } return; }
+  if (tween || e.button || sc !== 'room') return;
   if (view === 'mat') { const a = findAction(pick(e.clientX, e.clientY, mats.state.items)?.object); if (a?.userData.peek) { const b = new THREE.Box3().setFromObject(a), c = [b.min, b.max, new THREE.Vector3(b.min.x, b.max.y, b.max.z), new THREE.Vector3(b.max.x, b.min.y, b.min.z)].map((v) => { const s = project(v); return [s.x, s.y]; }), xs = c.map((s) => s[0]), ys = c.map((s) => s[1]); holdFile(e, a.userData.peek, { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }); } }
   if (view === 'radio' && pick(e.clientX, e.clientY, [radio.knob, radio.panel])) { knobbing = true; canvas.setPointerCapture(e.pointerId); turnKnob(e); }
 });
 let knobbing = false; function turnKnob(e) { radio.panel.getWorldDirection(dialN); radio.panel.getWorldPosition(dialPt); dialPlane.setFromNormalAndCoplanarPoint(dialN, dialPt); const p = aim(e.clientX, e.clientY).ray.intersectPlane(dialPlane, dialPt); if (p) radio.drag(p); bar2(); }
 canvas.addEventListener('pointermove', (e) => { if (knobbing) turnKnob(e); });
-const letGo = (e) => { knobbing = false; if (!line.held()) return; linePulled = lineFar > 6; line.release(); }; canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercancel', letGo);
+const letGo = () => { knobbing = false; }; canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercancel', letGo);
 canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
-  if (tween || moved || linePulled || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
-  if (['room', 'bench', 'card'].includes(view) && line.root.visible) { const p = line.of(pick(e.clientX, e.clientY, [line.root])?.object); if (p) return line.tap(p); }
+  if (tween || moved || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
+  if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
   if (view === 'room') { const o = parcel.object(); if (o && pick(e.clientX, e.clientY, [o])) return goTo('parcel'); const h = pickZone(e.clientX, e.clientY); if (!h) return pickupOpen() ? closePickup() : undefined; if (h.object === ball) return goTo('kick'); return goTo(h.object.userData.zone); }
   if (view === 'kick') return; const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object);
-  if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData;
+  if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData; if (a === wins.root) return wins.open();
   if (u.modeKey) return switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
   if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
   if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
@@ -912,7 +907,7 @@ addEventListener('drop', async (e) => {
   toast('Drop photos on a frame', 'Go to the wall and drop the photo on a frame or polaroid.');
 });
 document.body.dataset.drop = APP ? 'Drop on a project to keep it there · on a frame for a photo · anywhere else for the Desktop' : 'Drop on a frame or polaroid';
-canvas.addEventListener('contextmenu', (e) => { if (!APP) return; e.preventDefault(); const p = sc === 'room' && line.root.visible && line.of(pick(e.clientX, e.clientY, [line.root])?.object); if (p && p !== 'more' && APP.windowMenu) return APP.windowMenu(p.win.h); APP.roomMenu(); });
+canvas.addEventListener('contextmenu', (e) => { if (!APP) return; e.preventDefault(); APP.roomMenu(); });
 
 /* ---------------- gestures: swipe sideways to walk, swipe or pinch to zoom ---------------- */
 // Left to right as you face the back wall. A touchpad swipe, a mouse wheel, a touchscreen drag and the arrow keys all work.
@@ -922,7 +917,7 @@ const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbo
 function gesture(dx, dy, pinch) {
   const now = performance.now();
   if (now < G.lock) { G.lock = Math.max(G.lock, now + 220); return; } // let one swipe's momentum die out: one swipe, one jump
-  if (modalOpen() || dialing || knobbing || line.held() || isPeeking() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
+  if (modalOpen() || dialing || knobbing || wins.isOpen() || isPeeking() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
   if (pinch) dy *= 5;
   if (Math.abs(dx) >= Math.abs(dy)) G.x += dx; else G.y += dy;
   G.last = now;
@@ -1012,7 +1007,7 @@ kv.on((key, v) => { // something changed on another device
 async function boot(saved) {
   await canvasReady; MODES.forEach((m) => { keyTex[m].forEach((k) => k.dispose()); keyTex[m] = [keyCanvas(m, false), keyCanvas(m, true)]; }); paintKeys(); if (saved?.mode && MODES.includes(saved.mode)) mode = saved.mode; if (saved?.view && known(saved.view) && !['plan', 'kick'].includes(saved.view)) view = saved.view;
   document.body.classList.toggle('narrow', narrow()); lightRoom(dayNow()); ambGoal = amb; applyMurals(); rug.visible = custom.rug !== false; try { await refresh(true); } catch (e) { console.error('refresh failed', e.stack || e); } paintKeys(); updateProjects(); updateCases(); mats.refresh(); radio.set({ b: batt ? batt.level : 1, plug: batt ? batt.charging : true }); radio.paint(); batt?.addEventListener('levelchange', () => radio.set({ b: batt.level })); batt?.addEventListener('chargingchange', () => { radio.set({ plug: batt.charging }); }); clock.repaint(); clock.tick(false); lava.update(0.1, MU.levels(), 1 - amb); wboard.repaintTexture(); computeZoneBoxes(); countMail();
-  const inHouse = view === 'house'; if (inHouse) buildHouse(); setScene(inHouse ? 'house' : 'room'); snap(goal(view)); started = true; lineUp(); updateHud(); shadowsDirty(); initPeek(); setLevel(); syncFocus(); lineUp(); const fresh = !chosen() && !SHOT, morning = !fresh && closing.morning(); if (fresh) { clear('start', true); (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { start.open(true); lineUp(); }, reduced() ? 100 : 1500)); } if (!fresh) { const m = lsGet('mat', ''); if (m && P.room(m) && !morning && !focus.state.on) mats.open(m); else closing.check(true); } setInterval(() => closing.check(), 60000);
+  const inHouse = view === 'house'; if (inHouse) buildHouse(); setScene(inHouse ? 'house' : 'room'); snap(goal(view)); started = true; updateHud(); shadowsDirty(); initPeek(); setLevel(); syncFocus(); const fresh = !chosen() && !SHOT, morning = !fresh && closing.morning(); if (fresh) { clear('start', true); (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { start.open(true); }, reduced() ? 100 : 1500)); } if (!fresh) { const m = lsGet('mat', ''); if (m && P.room(m) && !morning && !focus.state.on) mats.open(m); else closing.check(true); } setInterval(() => closing.check(), 60000);
   if (inHouse && !SHOT && !saved && !reduced()) house.intro(); if (view === 'room' && !SHOT && !saved && !reduced()) { const g = goal('room'); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.05, 0.9)), at: g.at, fov: g.fov }); (window.muriIntro?.opened || Promise.resolve()).then(() => { if (view === 'room' && !tween) fly(goal('room'), 1700); }); }
   photos.forEach((p) => { const s = fetchStored('muri.photo.' + p.userData.photoId); if (s) applyImage(p, s); });
   try { renderer.setRenderTarget(composer.renderTarget1); await renderer.compileAsync(scene, camera); } catch (e) { /* compiled on first draw instead */ } renderer.setRenderTarget(null); // shaders build in the background, so the opening stays smooth
@@ -1030,12 +1025,12 @@ canvas.addEventListener('webglcontextlost', (e) => {
   if (n.length < 3) setTimeout(again, 900); else toast('The picture stopped', 'Your graphics driver keeps resetting. Restart Muri from its icon near the clock.');
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
-if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook, pencil, cup, crate, lamp, clock, clutter, line, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { act, start, line, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook, pencil, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
+if (SHOT) window.__house = { act, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };
-window.muriHealth = Object.assign(() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return { frames, view, looks: perf.runs, lines: LINES, gpu: x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '', size: [innerWidth, innerHeight, devicePixelRatio], lost: gl.isContextLost(), windows: line.list().length }; }, {
+window.muriHealth = Object.assign(() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return { frames, view, looks: perf.runs, lines: LINES, gpu: x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '', size: [innerWidth, innerHeight, devicePixelRatio], lost: gl.isContextLost(), windows: wins.list().length }; }, {
   steps: () => ['room', 'bench', 'wall', 'shelf', 'board', 'mat', 'letter', 'radio', 'focus', 'card', 'tag', 'speed'],
   async run(s) {
     const n = frames; if (s === 'mat') await rollOut(mats.ids()[0]); else if (s === 'letter') { rollUp(); await settle(100); if (!store.items.length) return 'nothing in the inbox'; letters.read(); } else if (s === 'focus') { clock.set(25, 'Check-up'); goTo('card'); await settle(200); } else if (s === 'card') { clock.stop(); await settle(200); goTo('card'); }
@@ -1051,7 +1046,7 @@ async function wireApp() {
   document.body.classList.add('app');
   try { appCfg = await APP.getConfig(); } catch (e) { appCfg = {}; }
   if (APP.windows) {
-    const see = (l) => { line.set(l || []); mats.windows(); }; APP.onWindows(see); APP.onPics((o) => line.pics(o)); APP.windows().then((x) => { see(x?.list); if (x?.pics) line.pics(x.pics); }).catch(() => {});
+    const see = (l) => { wins.set(l || []); mats.windows(); }; APP.onWindows(see); APP.onPics((o) => wins.pics(o)); APP.windows().then((x) => { see(x?.list); if (x?.pics) wins.pics(x.pics); }).catch(() => {});
     const loud = (v) => { if (v && v.v >= 0) { radio.set({ v: v.v, m: v.m }); if (view === 'radio') bar2(); } }; APP.onVolume(loud); APP.volume().then(loud).catch(() => {}); APP.onCheckup((x) => { report = x; tag.set(x); if (view === 'tag') bar2(); }); APP.checkup().then((x) => { if (x?.rows) { report = x; tag.set(x); } }).catch(() => {});
     const ship = (u) => { if (!u) return; update = u; if (parcel.set(u) && u.next) toast('A new Muri has arrived', 'It’s on the stool by the bench.'); if (view === 'parcel') bar2(); }; APP.onUpdate(ship); APP.updates().then(ship).catch(() => {});
   }

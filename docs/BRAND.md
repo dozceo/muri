@@ -44,7 +44,7 @@ The opening film zooms from the desk into the headphones, through the lava lamp,
 1. Keep the colours as they are. Don't redraw the logo in one colour, tilt it or give it a shadow.
 2. Leave space around it as wide as one leg of the "m".
 3. Below 64 px use the small icon.
-4. When you show the room, show it doing something: a window on the line, a mat rolling out. Not an empty room.
+4. When you show the room, show it doing something: the windows coming up out of their box, a mat rolling out. Not an empty room.
 
 ## Using the name
 

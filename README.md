@@ -4,19 +4,17 @@
 
 **Your computer's desktop, as a room you can walk into.**
 
-<p align="center"><a href="docs/film/muri.mp4"><img src="docs/film/preview.gif" alt="Short clips from the film: the logo, windows on a line, a project mat, letters, the focus lamp, a blueprint" width="720"></a><br><a href="docs/film/muri.mp4">Watch the whole film</a> (90 seconds, with sound)</p>
-
-Muri replaces the wallpaper and icons on Windows with a 3D room. The things in it aren't decoration: each one does a job. Your open windows hang on a line above the bench. Each project has a mat that rolls out with its files. The clock turns into a timer. When you close Muri, your normal desktop is back exactly as it was.
+Muri replaces the wallpaper and icons on Windows with a 3D room. The things in it aren't decoration: each one does a job. Your open windows wait in a small card box on the bench. Each project has a mat that rolls out with its files. The clock turns into a timer. When you close Muri, your normal desktop is back exactly as it was.
 
 It is built with [three.js](https://threejs.org) and [Electron](https://www.electronjs.org), in plain JavaScript with no build step. Change a file, reload, and you see it.
 
 ## What's in the room
 
-![The whole room by day: a workbench under a cork board, open windows on a line, shelves, a whiteboard, a plant, and a rug with the Muri logo](docs/pictures/room.jpg)
+![The whole room by day: a workbench under a cork board, a red card box with the open windows, shelves, a whiteboard, a plant, and a rug with the Muri logo](docs/pictures/room.jpg)
 
 <table>
 <tr>
-<td width="50%"><img src="docs/pictures/bench.jpg" alt="The bench with five windows pegged on a line above it"><br><b>Windows on a line.</b> Every open window is a print pegged on a line. Tap one to go to it. Pull it off the line to close it.</td>
+<td width="50%"><img src="docs/pictures/windows.jpg" alt="Five open windows shown big over the bench, the front one with a yellow edge"><br><b>Your windows in one box.</b> A small card box on the bench holds every open window. Tap it, or press W, and they all come up, even 20 of them. Tap one to go to it, or its cross to close it.</td>
 <td width="50%"><img src="docs/pictures/mat.jpg" alt="A mat on the bench with windows, a file, a note and a folder on it"><br><b>A mat for each project.</b> Open a drawer and the project rolls out: its windows, newest files, folder, and the line you wrote when you stopped.</td>
 </tr>
 <tr>
@@ -46,7 +44,7 @@ The first time you open it, Muri asks one thing: **how much is on your plate?** 
 
 | | On the bench | Good for |
 | --- | --- | --- |
-| **A few things** | The clock, the lamp, your one thing for today, your windows on the line | One job at a time, or a calm start |
+| **A few things** | The clock, the lamp, your one thing for today, your windows in their box | One job at a time, or a calm start |
 | **A fair amount** | Plus the inbox and three project drawers | A handful of projects |
 | **A lot** | Plus work blocks, the Build, Sell, Create and Ops keys, and the blueprint crate | Many projects of different kinds |
 
@@ -66,7 +64,7 @@ To go back to the normal desktop, right-click the Muri icon near the clock and c
 
 ### Linux (a trial)
 
-On Ubuntu or Debian, `sudo sh linux/install.sh` adds **Muri** to the login screen, next to your normal desktop. `sudo sh linux/uninstall.sh` removes it. The windows line, the volume knob and the desktop check are Windows only for now.
+On Ubuntu or Debian, `sudo sh linux/install.sh` adds **Muri** to the login screen, next to your normal desktop. `sudo sh linux/uninstall.sh` removes it. The window box, the volume knob and the desktop check are Windows only for now.
 
 ### In a browser
 
@@ -101,7 +99,7 @@ You can change the three `Ctrl+Alt` keys in **Settings**.
 
 ## What it reads, and what leaves your computer
 
-Muri reads the names of your files and apps (for search), the titles of your open windows and small pictures of them (for the line), your Desktop and Downloads folders, and the volume. Window pictures stay in memory and are gone when you quit. You can turn them off in Settings.
+Muri reads the names of your files and apps (for search), the titles of your open windows and small pictures of them (for the box), your Desktop and Downloads folders, and the volume. Window pictures stay in memory and are gone when you quit. You can turn them off in Settings.
 
 **Nothing is sent anywhere unless you set it up.** There is no account, no tracking and no server. These parts use the internet, and each one is off or empty until you use it:
 
@@ -120,7 +118,7 @@ pc.cjs, finder.cjs apps, recent files, the file index
 preload.cjs        the only bridge between the room and the app
 room/main.js       the room: scene, light, camera, clicks
 room/start.js      the first question, and what each level shows
-room/line.js       your windows on the line
+room/windows.js    your open windows and their box
 room/mats.js       project mats and drawers
 room/focus.js      the lamp, the card and the lid
 room/closing.js    closing time and the morning card
@@ -129,7 +127,7 @@ room/radio.js      volume, battery, Wi-Fi
 room/peek.js       looking inside a file
 room/blueprint.js  the blueprint room
 room/parcel.js     updates and the check-up tag
-room/pieces.js     small makers: pegs, cards, brass plates, letters, the lamp
+room/pieces.js     small makers: cards, brass plates, letters, the lamp
 ```
 
 **Being the desktop.** Windows keeps the desktop icons in a window called `Progman`. Muri puts its own window inside that one, so it stays when you press `Win+D` and has no taskbar button. Nothing in Windows is changed, so quitting undoes it.
@@ -172,7 +170,7 @@ Muri is young. It has been tested on one laptop: Windows 11 with an RTX 4050, wh
 
 ## Contributing
 
-Ideas, fixes and new objects are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the few rules. Good first things: a lamp switch, a second screen, the windows line on Linux, a calendar for the wall.
+Ideas, fixes and new objects are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the few rules. Good first things: a lamp switch, a second screen, the window box on Linux, a calendar for the wall.
 
 ## The name and the logo
 

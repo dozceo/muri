@@ -1,5 +1,10 @@
 # What's new
 
+## 2.5
+- The windows line is gone. Your open windows are in a small card box on the bench
+- Tap the box, or press W, and every window comes up big, even with 20 open
+- Keys 1 to 9 go straight to a window, and the cross closes it
+
 ## 2.4
 - A first question: how much is on your plate? A few things, a fair amount, or a lot
 - The room hides what you don't need at that level, and you can change it any time

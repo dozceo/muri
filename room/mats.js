@@ -4,13 +4,13 @@ import * as THREE from 'three';
 import * as P from './places.js';
 import * as TH from './thoughts.js';
 import { lsGet, lsSet, APP, bpById } from './data.js';
-import { sheet as windowSheet } from './line.js';
+import { sheet as windowSheet } from './windows.js';
 import { V, std, mesh, box, cyl, put, group, pic, text, hand, round, fit, clip, wrap, own, free, face, card, brass, backOut, smooth, easeOut, SANS, BLACK, HAND } from './pieces.js';
 
 const COLORS = ['#1a8f7d', '#f0a51e', '#d8464a', '#2450cf', '#7a5bd0', '#d9567a']; const INK = (c) => (c === '#f0a51e' ? '#2b1c00' : '#ffffff');
 const W = 1.62, D = 0.65, LEFT = -W / 2; // the mat
 
-export function createMats({ bench, M, BX, BZ, Y, BTOP, animate, kick, shadows, reduced, action, unaction, line, hooks }) {
+export function createMats({ bench, M, BX, BZ, Y, BTOP, animate, kick, shadows, reduced, action, unaction, wins, hooks }) {
   /* ---------- the drawers ---------- */
   const w = 0.68, h = 0.2, top = BTOP - 0.075, fz = BZ + 0.372, fronts = []; const T = (ms) => (reduced() ? 1 : ms);
   const cabinet = put(box(2.09, h + 0.03, 0.52, M.walnut, 0.004), BX, top - (h + 0.03) / 2, fz - 0.275); bench.add(cabinet);
@@ -41,7 +41,7 @@ export function createMats({ bench, M, BX, BZ, Y, BTOP, animate, kick, shadows, 
   function item(o, x, z, ry, title, tap, extra = {}) { const g = put(group(o), x, 0.005, z, 0, ry); Object.assign(g.userData, extra, { matTap: tap }); g.scale.setScalar(0.0001); mat.add(action(g, title, '')); S.items.push(g); return g; }
   const flat = (m) => { m.rotation.x = -Math.PI / 2; m.position.y = 0.007; return m; };
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-  function windowsOf(r) { const keys = [norm(r.name), norm((r.dir || '').split(/[\\/]/).filter(Boolean).pop())].filter((k) => k.length > 3); return line.list().filter((q) => ours.get(q.h) === r.id || keys.some((k) => norm(q.title).includes(k))).slice(0, 3); }
+  function windowsOf(r) { const keys = [norm(r.name), norm((r.dir || '').split(/[\\/]/).filter(Boolean).pop())].filter((k) => k.length > 3); return wins.list().filter((q) => ours.get(q.h) === r.id || keys.some((k) => norm(q.title).includes(k))).slice(0, 3); }
   function page(f, look) { // a file as a sheet of paper, with the start of what's in it
     return pic(620, 830, (x, a, b) => {
       x.fillStyle = '#fdfbf5'; x.fillRect(0, 0, a, b); const s = fit(x, f.name, '$px ' + BLACK, 44, a - 90, 24); x.font = `${s}px ${BLACK}`; const put2 = () => { text(x, clip(x, f.name, a - 90), 46, 84, `${s}px ${BLACK}`, '#16202b'); };
@@ -55,7 +55,7 @@ export function createMats({ bench, M, BX, BZ, Y, BTOP, animate, kick, shadows, 
   const keycap = (s, col, ink) => { const side = own(std({ color: col, roughness: 0.45 })); side.color.multiplyScalar(0.82); const m = mesh(new THREE.BoxGeometry(0.2, 0.034, 0.075), [side, side, own(std({ map: label(s, col, ink), roughness: 0.42 })), side, side, side]); m.position.y = 0.017; return m; };
   async function fill(r, me) {
     const col = colorOf(r.id), slots = [[-0.555, -0.155, 0.4, 0.05], [-0.105, -0.16, 0.4, -0.035], [0.32, -0.165, 0.34, 0.05]]; let n = 0; const next = () => slots[n++];
-    for (const q of windowsOf(r)) { const s = next(); if (!s) break; const m = line.matOf(q.h); if (!m) { n--; continue; } const o = mesh(windowSheet, m); o.scale.setScalar(s[2]); const g = item(flat(o), s[0], s[1] - s[2] * 0.33, s[3], q.app + (q.title ? ' · ' + q.title : ''), () => hooks.act('front', q.h)); g.userData.shared = 1; }
+    for (const q of windowsOf(r)) { const s = next(); if (!s) break; const m = wins.matOf(q.h); if (!m) { n--; continue; } const o = mesh(windowSheet, m); o.scale.setScalar(s[2]); const g = item(flat(o), s[0], s[1] - s[2] * 0.33, s[3], q.app + (q.title ? ' · ' + q.title : ''), () => hooks.act('front', q.h)); g.userData.shared = 1; }
     const files = r.dir && APP?.newest ? await APP.newest(r.dir, 4).catch(() => []) : []; if (me !== job) return; const looks = n < 3 && files.length ? await Promise.all(files.slice(0, 3 - n).map((f) => APP.peek(f.path).catch(() => null))) : []; if (me !== job) return;
     files.slice(0, 3 - n).forEach((f, i) => { const s = next(); const m = card(0.2, 0.268, page(f, looks[i])); if (looks[i]?.kind === 'image') paintImage(m, looks[i].url); item(m, s[0] + (n - 2) * 0.05, s[1] + 0.015, s[3] * 1.4, f.name + ' · hold to look inside', () => hooks.open(f.path), { peek: f.path }); });
     const bp = bpById(r.bp); if (bp && n < 3) { const s = next(); item(card(0.36, 0.25, pic(900, 625, (x, a, b) => { x.fillStyle = '#1b4f9c'; x.fillRect(0, 0, a, b); x.strokeStyle = 'rgba(255,255,255,.16)'; for (let i = 0; i < a; i += 36) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, b); x.moveTo(0, i); x.lineTo(a, i); x.stroke(); } x.strokeStyle = '#e4eeff'; x.lineWidth = 6; [[90, 330], [360, 240], [360, 420], [630, 330]].forEach(([p, q]) => x.strokeRect(p, q, 180, 84)); x.beginPath(); for (const [p, q, c, d] of [[270, 372, 360, 282], [270, 372, 360, 462], [540, 282, 630, 372], [540, 462, 630, 372]]) { x.moveTo(p, q); x.lineTo(c, d); } x.stroke(); const z = fit(x, bp.title, '$px ' + BLACK, 76, 760, 34); text(x, bp.title, 72, 150, `${z}px ${BLACK}`, '#fff'); })), s[0], s[1], s[3], 'Blueprint · ' + bp.title, () => hooks.plan(bp.id)); }
@@ -82,8 +82,8 @@ export function createMats({ bench, M, BX, BZ, Y, BTOP, animate, kick, shadows, 
   const run = (ms, f) => new Promise((ok) => animate(T(ms), f, 0, ok));
   let redoT = 0; function redo() { if (!S.id || S.busy) return; clearTimeout(redoT); redoT = setTimeout(async () => { if (!S.id || S.busy) return; const r = P.room(S.id), me = ++job; sweep(true); await run(20, () => {}); if (r && me === job) fill(r, me); }, 250); }
   let had = ''; function windows() { // called whenever your windows change
-    if (adopt && Date.now() < adopt.until) line.list().forEach((q) => { if (!adopt.had.has(q.h)) ours.set(q.h, adopt.id); }); if (!S.id) return; const k = windowsOf(P.room(S.id) || {}).map((q) => q.h).join(); if (k !== had) { had = k; redo(); }
+    if (adopt && Date.now() < adopt.until) wins.list().forEach((q) => { if (!adopt.had.has(q.h)) ours.set(q.h, adopt.id); }); if (!S.id) return; const k = windowsOf(P.room(S.id) || {}).map((q) => q.h).join(); if (k !== had) { had = k; redo(); }
   }
-  const starting = (id) => { adopt = { id, until: Date.now() + 25000, had: new Set(line.list().map((q) => q.h)) }; };
+  const starting = (id) => { adopt = { id, until: Date.now() + 25000, had: new Set(wins.list().map((q) => q.h)) }; };
   return { cabinet, open, close, refresh, redo, windows, starting, state: S, ids: () => ids, fronts, slab, roll, colorOf, group: mat };
 }

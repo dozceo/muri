@@ -1,4 +1,4 @@
-// Small makers for the things on the bench: painted cards, pegs, brass plates, letters, the lamp and the radio's face.
+// Small makers for the things on the bench: painted cards, brass plates, letters, the lamp and the radio's face.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -31,8 +31,6 @@ export const own = (m) => { m.userData.own = 1; return m; };
 /* ---------- things ---------- */
 export const face = (w, h, t, o = {}) => mesh(new THREE.PlaneGeometry(w, h), own(std({ map: t, roughness: 0.82, ...o })), false, true);
 export const rope = (pts, r, m, seg = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 8), m);
-const pegGeo = mergeGeometries([[0.006, 0.09], [-0.006, -0.09]].map(([z, a]) => new THREE.BoxGeometry(0.013, 0.062, 0.008).rotateX(a).translate(0, 0, z)).concat(new THREE.CylinderGeometry(0.005, 0.005, 0.016, 12).rotateZ(Math.PI / 2).translate(0, 0.008, 0)));
-export const peg = (m) => mesh(pegGeo, m);
 // a flat card with its picture on top; it lies on the bench until you stand it up
 export function card(w, h, tex, thick = 0.002, edge = 0xfbf6ea) { const s = own(std({ color: edge, roughness: 0.9 })), top = own(std({ map: tex, color: 0xdedede, roughness: 0.88 })); const m = mesh(new THREE.BoxGeometry(w, thick, h), [s, s, top, s, s, s]); m.userData.top = top; return m; }
 export function brass(M, s, w = 0.15, h = 0.045) {

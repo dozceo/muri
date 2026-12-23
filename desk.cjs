@@ -29,7 +29,7 @@ module.exports = function makeDesk({ app, ask, win, hwnd, send, cfg, saveCfg, is
   }
   async function snapshot() { return Promise.all(list.map(async (w) => ({ h: w.h, app: w.app, title: w.title, min: w.min, front: w.h === front, icon: await iconOf(w) }))); }
   const tell = async () => send('desk:windows', await snapshot());
-  // Small pictures of the windows for the line. Kept in memory only. A minimised window keeps its last picture.
+  // Small pictures of the windows for the card box. Kept in memory only. A minimised window keeps its last picture.
   let shooting = false, shotAt = 0, own = false; const seen = { asked: 0, empty: 0, from: '', error: '' }; // own: Chromium's capture doesn't work here, so the helper takes them
   async function shoot() {
     if (shooting || cfg.linePics === false || !list.some((w) => !w.min)) return; shooting = true; shotAt = Date.now(); const out = {};
