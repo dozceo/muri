@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <windowRules>
+    <!-- The room is the desktop: under every window, never moved, not in Alt+Tab. -->
+    <windowRule identifier="muri" matchOnce="true" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
+      <action name="MoveTo" x="0" y="0"/>
+      <action name="ToggleAlwaysOnBottom"/>
+    </windowRule>
+  </windowRules>
+  <keyboard>
+    <default/>
+    <!-- Super+D: put every window away and show the room. Alt+Tab brings one back. -->
+    <keybind key="W-d"><action name="ForEach"><query identifier="muri"/><else><action name="Iconify"/></else></action></keybind>
+    <keybind key="W-Return"><action name="Execute" command="foot"/></keybind>
+    <keybind key="W-l"><action name="Execute" command="swaylock -f -c 1c1f22"/></keybind>
+    <keybind key="W-S-q"><action name="Exit"/></keybind>
+  </keyboard>
+  <libinput>
+    <device category="touchpad"><naturalScroll>yes</naturalScroll><tap>yes</tap></device>
+  </libinput>
+</labwc_config>

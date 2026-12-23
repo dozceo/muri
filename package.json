@@ -1,0 +1,25 @@
+{
+  "name": "muri",
+  "productName": "Muri",
+  "version": "2.4.0",
+  "description": "Your desktop as a 3D room: your open windows on a line, a mat for each project, a real clock, whiteboard and inbox.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.0.0"
+  },
+  "muri": {
+    "updates": ""
+  },
+  "license": "MIT",
+  "keywords": [
+    "desktop",
+    "electron",
+    "threejs",
+    "3d",
+    "windows",
+    "productivity"
+  ]
+}

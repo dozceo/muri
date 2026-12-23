@@ -1,0 +1,31 @@
+// The file index, in its own thread so the room never waits for the disk. Names only: nothing is read from inside your files.
+const { parentPort, workerData } = require('worker_threads');
+const fs = require('fs'); const path = require('path'); const zlib = require('zlib');
+const { roots, watch, store, home } = workerData; const MAX = 350000;
+const SKIP = new Set(['node_modules', '.git', '.svn', '.hg', '__pycache__', '.venv', 'venv', '.cache', '.next', '.nuxt', '.turbo', '.gradle', '.idea', '.vs', 'appdata', 'application data', 'local settings', 'cookies', 'nethood', 'printhood', 'sendto', 'start menu', 'templates', 'my documents', 'windows', 'program files', 'program files (x86)', 'programdata', '$recycle.bin', 'system volume information', 'recovery', 'perflogs', '$windows.~bt', '$windows.~ws', 'windows.old', 'msocache', 'onedrivetemp', 'site-packages', 'dist-packages', '.dart_tool', 'pods', 'deriveddata', '.nuget', '.m2', '.cargo', '.rustup', '.npm', '.pnpm-store', '.yarn', 'intermediate', 'deriveddatacache']);
+const JUNK = /^(desktop\.ini|thumbs\.db|ntuser\.|\.ds_store$|~\$)/i;
+let D = [], N = [], P = null, K = null, blob = '', off = null, at = 0, building = false, late = new Map();
+function seal(dirs, names, parent, kind) { D = dirs; N = names; P = Int32Array.from(parent); K = Uint8Array.from(kind); off = new Int32Array(N.length + 1); const low = new Array(N.length); let p = 0; for (let i = 0; i < N.length; i++) { const l = N[i].toLowerCase(); low[i] = l; off[i] = p; p += l.length + 1; } off[N.length] = p; blob = low.join('\n') + '\n'; }
+async function build() {
+  if (building) return; building = true; const dirs = [], names = [], parent = [], kind = []; const q = roots.filter((r) => fs.existsSync(r)).map((r) => [r, 0]); const seen = new Set(); let live = 0;
+  await new Promise((done) => {
+    const pump = () => { if (!q.length && !live) return done(); while (live < 12 && q.length && names.length < MAX) { const [dir, depth] = q.shift(); const key = dir.toLowerCase(); if (seen.has(key)) continue; seen.add(key); live++; const id = dirs.push(dir) - 1;
+      fs.promises.readdir(dir, { withFileTypes: true }).then((es) => { for (const e of es) { const n = e.name; if (JUNK.test(n) || names.length >= MAX) continue; const isDir = e.isDirectory(); if (isDir && (SKIP.has(n.toLowerCase()) || n.startsWith('.') || n.startsWith('$'))) continue; if (!isDir && !e.isFile()) continue; names.push(n); parent.push(id); kind.push(isDir ? 1 : 0); if (isDir && depth < 14) q.push([path.join(dir, n), depth + 1]); } }, () => {}).finally(() => { live--; if (names.length >= MAX) q.length = 0; pump(); }); } };
+    pump();
+  });
+  seal(dirs, names, parent, kind); late.clear(); at = Date.now(); building = false; parentPort.postMessage({ stat: { n: N.length, at } });
+  try { fs.writeFileSync(store + '.tmp', zlib.gzipSync(JSON.stringify({ v: 1, at, dirs, names, parent, kind }), { level: 3 })); fs.renameSync(store + '.tmp', store); } catch (e) { /* the index just isn't kept */ }
+}
+function load() { try { const j = JSON.parse(zlib.gunzipSync(fs.readFileSync(store))); if (j.v !== 1) return false; seal(j.dirs, j.names, j.parent, j.kind); at = j.at; parentPort.postMessage({ stat: { n: N.length, at } }); return true; } catch (e) { return false; } }
+const EXT = { '.lnk': -30, '.dll': -60, '.sys': -60, '.log': -20, '.tmp': -60, '.map': -40, '.json': -8, '.d.ts': -20, '.pdf': 14, '.docx': 14, '.xlsx': 14, '.pptx': 14, '.md': 8, '.html': 6, '.png': 4, '.jpg': 4, '.mp4': 8, '.psd': 8, '.blend': 10, '.fig': 8, '.zip': 0 };
+const word = (s, i) => i === 0 || /[\s_\-.()[\]]/.test(s[i - 1]);
+function score(low, full, dir, toks, isDir) { let s = 0; for (const t of toks) { const i = low.indexOf(t); if (i < 0) { if (!full.includes(t)) return -1; s += 6; continue; } s += i === 0 ? 46 : word(low, i) ? 34 : 14; s += Math.min(24, 26 * t.length / low.length); } const base = low.replace(/\.[^.]+$/, ''); if (base === toks.join(' ') || low === toks.join(' ')) s += 40; const depth = dir.split(/[\\/]/).length; s -= Math.min(18, depth * 1.4); s += isDir ? 9 : EXT[path.extname(low)] ?? 0; if (/[\\/](desktop|documents|downloads|muri)([\\/]|$)/i.test(dir)) s += 6; return s; }
+function find(q, limit) {
+  const toks = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6); if (!toks.length) return []; const key = toks.slice().sort((a, b) => b.length - a.length)[0]; const hits = [];
+  if (blob && key.length > 1) { let i = blob.indexOf(key), guard = 0; while (i >= 0 && guard++ < 30000) { let lo = 0, hi = N.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (off[m] <= i) lo = m; else hi = m - 1; } const dir = D[P[lo]], low = blob.slice(off[lo], off[lo + 1] - 1); const s = score(low, (dir + path.sep + N[lo]).toLowerCase(), dir, toks, K[lo] === 1); if (s > 0) hits.push([s, dir, N[lo], K[lo]]); i = blob.indexOf(key, off[lo + 1]); } }
+  late.forEach((k, p) => { const dir = path.dirname(p), n = path.basename(p), low = n.toLowerCase(); if (!low.includes(key)) return; const s = score(low, p.toLowerCase(), dir, toks, k === 1); if (s > 0) hits.push([s + 8, dir, n, k]); });
+  hits.sort((a, b) => b[0] - a[0]); const out = [], had = new Set(); for (const [s, dir, n, k] of hits) { const p = path.join(dir, n), lk = p.toLowerCase(); if (had.has(lk)) continue; had.add(lk); if (!fs.existsSync(p)) continue; out.push({ name: n, path: p, dir: k === 1, sub: dir.startsWith(home) ? '~' + dir.slice(home.length) : dir, s: Math.round(s) }); if (out.length >= limit) break; } return out;
+}
+parentPort.on('message', (m) => { if (m.find !== undefined) parentPort.postMessage({ id: m.id, r: find(String(m.find).slice(0, 120), m.limit || 12) }); else if (m.rebuild) build(); });
+const had = load(); setTimeout(build, had ? 25000 : 1500); setInterval(build, 2 * 3600e3);
+if (process.platform !== 'linux') watch.forEach((d) => { try { let t = null; const ch = new Set(); fs.watch(d, { recursive: true }, (_e, n) => { if (!n || /(^|[\\/])(node_modules|\.git|\.next)([\\/]|$)/.test(n) || JUNK.test(path.basename(n))) return; ch.add(n); clearTimeout(t); t = setTimeout(() => { [...ch].slice(0, 400).forEach((x) => { const p = path.join(d, x); try { late.set(p, fs.statSync(p).isDirectory() ? 1 : 0); } catch (e) { late.delete(p); } }); ch.clear(); }, 1500); }); } catch (e) { /* not there */ } });

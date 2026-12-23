@@ -1,0 +1,4 @@
+#!/bin/sh
+# The login session: labwc draws the windows, the room is the desktop underneath them.
+export MURI_SESSION=1 XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-labwc:wlroots}"
+exec labwc -C /opt/muri/linux -s /opt/muri/linux/start-room

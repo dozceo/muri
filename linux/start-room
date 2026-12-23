@@ -1,0 +1,7 @@
+#!/bin/sh
+# Keeps the room running. If it ever closes by accident, it comes back.
+command -v swayidle >/dev/null && swayidle -w timeout 600 'swaylock -f -c 1c1f22' before-sleep 'swaylock -f -c 1c1f22' &
+while :; do
+  /opt/muri/node_modules/electron/dist/electron /opt/muri --ozone-platform=wayland $MURI_FLAGS
+  sleep 2
+done

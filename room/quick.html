@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Muri search</title>
+<style>
+@font-face{font-family:'Space Grotesk';src:url(fonts/space-grotesk-latin-500-normal.woff2) format('woff2');font-weight:500}
+@font-face{font-family:'Space Grotesk';src:url(fonts/space-grotesk-latin-700-normal.woff2) format('woff2');font-weight:700}
+@font-face{font-family:'JetBrains Mono';src:url(fonts/jetbrains-mono-latin-700-normal.woff2) format('woff2');font-weight:700}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:'Space Grotesk',system-ui,sans-serif}
+.pal{border-radius:18px;background:#faf9f6;box-shadow:0 24px 70px rgba(20,30,40,.35);overflow:hidden;color:#1d2730}.pal .pq{display:flex;align-items:center;gap:8px;padding-right:10px;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.pal input{flex:1;min-width:0;border:0;background:none;padding:18px 20px;font:500 19px 'Space Grotesk',system-ui;color:#1d2730;outline:none}.pal input::placeholder{color:#74808b}.pal #pal-save{display:none}.pal[data-mode=note] #pal-save{display:block}
+.pal ul{list-style:none;margin:0;padding:7px;max-height:58vh;overflow:auto}.pal ul:empty{display:none}.pal li{display:flex;align-items:center;gap:11px;padding:8px 12px;min-height:44px;border-radius:11px;cursor:pointer}.pal li.none{color:#5b6670;cursor:default}
+.pal li img{width:26px;height:26px;flex:none;object-fit:contain}.pal li i{width:26px;height:26px;flex:none;border-radius:8px;background:var(--k);color:#fff;display:grid;place-items:center;font:700 13px 'Space Grotesk';font-style:normal}
+.pal li b{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}.pal li span{font-size:13px;color:#5b6670;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pal li small{margin-left:auto;font-size:12.5px;color:#5b6670;flex:none}.pal li kbd{font:700 11px 'JetBrains Mono',monospace;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.07);flex:none}
+.pal li.on{background:#1d2730;color:#fff}.pal li.on span,.pal li.on small{color:#c3cdd6}.pal li.on kbd{background:rgba(255,255,255,.16)}.pal li.say em{font:700 13px 'Space Grotesk';color:#5b6670;flex:none}.pal li.say.on em{color:#c3cdd6}.pal li.say b{font-weight:500}.pal li.say kbd{margin-left:auto}
+#box{margin:14px 18px 0;box-shadow:0 0 0 1px rgba(20,30,40,.1),0 14px 34px rgba(20,30,40,.34);animation:in .14s ease-out}@keyframes in{from{transform:translateY(-8px);opacity:0}}
+.pal ul{max-height:430px}#tabs{display:flex;gap:2px;flex:none}#tabs button{border:0;border-radius:9px;background:none;padding:8px 10px;font:700 13px 'Space Grotesk';color:#5b6670;cursor:pointer}#tabs .on{background:rgba(29,39,48,.09);color:#1d2730}
+#said{display:none;align-items:center;gap:10px;padding:19px 20px;font-weight:700;font-size:17px}#said svg{width:22px;height:22px;fill:none;stroke:#2f9a64;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.saved .pq,.saved ul{display:none!important}.saved #said{display:flex}
+@media (prefers-reduced-motion:reduce){#box{animation:none}}
+</style></head>
+<body><div id="box" class="pal"><div class="pq"><input id="q" autocomplete="off" spellcheck="false" aria-label="Search or write"><span id="tabs"><button data-m="find">Find</button><button data-m="note">Thought</button></span></div><ul id="list" role="listbox"></ul><div id="said" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5L20 7"/></svg><span></span></div></div>
+<script type="module" src="quick.js"></script></body></html>

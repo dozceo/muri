@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Muri
+Comment=Your 3D room as the desktop
+Exec=/opt/muri/linux/muri-session
+Type=Application
+DesktopNames=labwc;wlroots
