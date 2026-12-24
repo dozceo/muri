@@ -1,6 +1,6 @@
 // One settings centre for the whole room, plus the search launcher (Ctrl+K).
 import { store, MODES, MODE_INFO, blocksFor, saveBlock, saveBlueprint, cfg, saveCfg, DEFAULT_API, isConfigured, getCustom, saveCustom, CUSTOM_DEFAULT,
-  getApps, saveApps, APPS_DEFAULT, getShelf, saveShelf, getPerf, savePerf, PERF_PRESETS, exportAll, importAll, resetAll, APP, openTarget, lsGet, lsSet, SOURCES } from './data.js';
+  saveMode, getApps, saveApps, APPS_DEFAULT, getShelf, saveShelf, getPerf, savePerf, PERF_PRESETS, exportAll, importAll, resetAll, APP, openTarget, lsGet, lsSet, SOURCES } from './data.js';
 import { BUILT, savedDecks, removeDeck } from './decks.js';
 import * as kv from './kv.js';
 import * as P from './places.js';
@@ -15,7 +15,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let H = {};
 export function initSettings(hooks) { H = hooks; wire(); }
 
-const TABS = [['look', 'Look'], ['sync', 'Sync'], ['bench', 'Bench blocks'], ['blueprints', 'Blueprints'], ['apps', 'Apps'], ['shelf', 'Shelf'], ['inbox', 'Inbox'], ['board', 'Whiteboard'], ['perf', 'Performance'], ['app', 'Windows app'], ['backup', 'Backup']];
+const TABS = [['look', 'Look'], ['sync', 'Sync'], ['drawers', 'Drawers'], ['bench', 'The four boxes'], ['blueprints', 'Blueprints'], ['apps', 'Apps'], ['shelf', 'Shelf'], ['inbox', 'Inbox'], ['board', 'Whiteboard'], ['perf', 'Performance'], ['app', 'Windows app'], ['backup', 'Backup']];
 let tab = 'look', benchMode = 'build';
 export function openSettings(t) { if (t) tab = t; H.closePanels?.(); $('#settings').classList.add('on'); render(); if (APP && H.refreshAppCfg) H.refreshAppCfg().then(() => { if ($('#settings.on') && (tab === 'app' || tab === 'inbox')) render(); }); }
 export function closeSettings() { $('#settings').classList.remove('on'); }
@@ -41,19 +41,26 @@ const PAGES = {
       <div class="grp"><label>Light<select id="c-light">${[['clock', 'Follows the clock'], ['day', 'Always day'], ['night', 'Always night']].map(([k, l]) => `<option value="${k}" ${lsGet('light', 'clock') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Opening<select id="c-intro">${[['full', 'The full reel, then short the rest of the day'], ['short', 'Always short'], ['off', 'None']].map(([k, l]) => `<option value="${k}" ${lsGet('intro', 'full') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${check('Show where I left off when Muri opens', 'c-left', lsGet('leftCard', true))}${check('Show a zone’s name when you point at it', 'c-labels', c.labels)}${check('The Muri rug', 'c-rug', c.rug !== false)}${check('Room moves gently with the mouse', 'c-parallax', c.parallax)}</div>
       <div class="acts"><button class="btn pri" data-act="save-look">Apply</button><button class="btn" data-act="reset-look">Back to default</button></div>`;
   },
+  drawers() {
+    const n = lsGet('drawerCount', 3) === 4 ? 4 : 3, ids = H.drawers(), all = P.rooms().filter((r) => !r.special);
+    return `<h2>Drawers</h2><p class="dim">What lives under the bench. Pull a drawer and its mat rolls out. What lies on the mat is in the project itself, under “When it rolls out”.</p>
+      <div class="grp"><label>How many<select id="dr-n"><option value="3" ${n === 3 ? 'selected' : ''}>Three</option><option value="4" ${n === 4 ? 'selected' : ''}>Four</option></select></label>${Array.from({ length: n }, (_, i) => `<label>${['First', 'Second', 'Third', 'Fourth'][i]} drawer<select id="dr-${i}">${all.map((r) => `<option value="${esc(r.id)}" ${ids[i] === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>`).join('')}${check('Always keep these. Other projects roll out without taking a drawer', 'dr-pin', lsGet('drawersPinned', false))}</div>
+      <div class="acts"><button class="btn pri" data-act="save-drawers">Save</button></div>`;
+  },
   bench() {
-    const rows = blocksFor(benchMode);
-    return `<h2>Bench blocks</h2><p class="dim">Three blocks per mode. The mode keys on the bench swap between these sets. ${store.live ? 'Saved to Supabase.' : 'Saved in this browser until the inbox service is connected.'}</p>
+    const rows = blocksFor(benchMode), mine = lsGet('modes', {})[benchMode] || {};
+    return `<h2>The four boxes</h2><p class="dim">Give each box your own name and up to three things you are doing in it. The keys on the bench swap between them. ${store.live ? 'Saved to Supabase.' : 'Saved in this browser until the inbox service is connected.'}</p>
       <div class="seg">${MODES.map((m) => `<button data-bm="${m}" class="${m === benchMode ? 'on' : ''}" style="--c:${MODE_INFO[m].color}">${MODE_INFO[m].label}</button>`).join('')}</div>
+      <div class="grp"><div class="row">${field('Its name', 'bm-label', mine.label || MODE_INFO[benchMode].label, 'maxlength="10"')}${field('In a few words', 'bm-sub', MODE_INFO[benchMode].sub, 'maxlength="20"')}</div></div>
       ${rows.map((b) => `<div class="grp blk" data-slot="${b.slot}"><div class="row3">${field('Project', 'b-org-' + b.slot, b.org)}${field('Title', 'b-title-' + b.slot, b.title)}<label>State<select id="b-state-${b.slot}">${['running', 'needs_you', 'idle', 'done'].map((s) => `<option value="${s}" ${b.state === s ? 'selected' : ''}>${s.replace('_', ' ')}</option>`).join('')}</select></label></div>
         <div class="row">${field('Next action', 'b-next-' + b.slot, b.next_action)}${field('Progress %', 'b-prog-' + b.slot, Math.round((b.progress || 0) * 100), 'type="number" min="0" max="100"')}</div>
         ${area('Opens: one per line, “label | folder, file, app or link”', 'b-opens-' + b.slot, (b.opens || []).map((o) => o.label + ' | ' + o.target).join('\n'), 2)}</div>`).join('')}
       <div class="acts"><button class="btn pri" data-act="save-bench">Save ${MODE_INFO[benchMode].label} blocks</button></div>`;
   },
   blueprints() {
-    flowApp().then((h) => { const e = $('#fb-st'); if (e) e.textContent = h ? 'DiagramApp is here and runs on every blueprint.' : 'Add your DiagramApp file once and it runs on every blueprint.'; });
-    return `<h2>Blueprints</h2><p class="dim">One roll in the crate per blueprint. Click a roll on the bench: it unrolls and DiagramApp runs on the paper. Each blueprint keeps its own DiagramApp project.</p>
-      <div class="grp"><p class="dim" id="fb-st">Checking DiagramApp…</p>${check('Blueprint colours (off: DiagramApp’ own look)', 'fb-paper', lsGet('fb.paper', true))}<button class="btn" data-act="fb-all">Open DiagramApp</button><label class="btn">Choose a DiagramApp file<input type="file" accept=".html,text/html" data-act="fbfile" hidden></label></div>
+    flowApp().then((h) => { const e = $('#fb-st'); if (e) e.textContent = h ? 'The diagram app is here and runs on every blueprint.' : 'Add your diagram app file once and it runs on every blueprint.'; });
+    return `<h2>Blueprints</h2><p class="dim">One roll in the crate per blueprint. Click a roll on the bench: it unrolls and the diagram app runs on the paper. Each blueprint keeps its own drawing.</p>
+      <div class="grp"><p class="dim" id="fb-st">Checking the diagram app…</p>${check('Blueprint colours (off: the app’s own look)', 'fb-paper', lsGet('fb.paper', true))}<button class="btn" data-act="fb-all">Open the diagram app</button><label class="btn">Choose a the diagram app file<input type="file" accept=".html,text/html" data-act="fbfile" hidden></label></div>
       ${store.blueprints.map((p, i) => `<div class="grp" data-bp="${i}"><div class="row">${field('Title', 'p-title-' + i, p.title)}${field('Project', 'p-project-' + i, p.project)}</div>${field('Note', 'p-note-' + i, p.note)}${area('Mermaid', 'p-mm-' + i, p.mermaid, 3)}<div class="acts"><button class="btn" data-act="bp-del" data-i="${i}">Remove</button></div></div>`).join('')}
       <div class="acts"><button class="btn" data-act="bp-add">Add a blueprint</button><button class="btn pri" data-act="save-bp">Save blueprints</button></div>`;
   },
@@ -142,7 +149,9 @@ async function act(t) {
         rug: c('c-rug'), labels: c('c-labels'), parallax: c('c-parallax') };
       if (a === 'save-look') { lsSet('closeAt', v('c-close')); lsSet('focusDark', c('c-dark')); lsSet('level', Number(v('c-level'))); H.levelChanged(); H.dayChanged(); if (v('c-room') !== H.roomLook()) { saveCustom(n); return H.act(['look', v('c-room')]); } lsSet('light', v('c-light')); lsSet('intro', v('c-intro')); lsSet('leftCard', c('c-left')); } saveCustom(n); H.customChanged(); H.lightChanged(); render(); return done('Look updated');
     }
+    if (a === 'save-drawers') { const n = Number(v('dr-n')), was = lsGet('drawerCount', 3), ids = [...new Set([0, 1, 2, 3].map((i) => v('dr-' + i)).filter(Boolean))].slice(0, n); lsSet('drawerCount', n); lsSet('drawers', ids); lsSet('drawersPinned', c('dr-pin')); if (n !== was) return H.act(['again']); H.drawersChanged(); return done('Drawers saved'); }
     if (a === 'save-bench') {
+      saveMode(benchMode, { label: v('bm-label').trim(), sub: v('bm-sub').trim() }); H.modesChanged();
       for (const b of blocksFor(benchMode)) {
         const s = b.slot;
         await saveBlock({ ...b, org: v('b-org-' + s), title: v('b-title-' + s) || 'Untitled', state: v('b-state-' + s), next_action: v('b-next-' + s),
@@ -197,7 +206,7 @@ function wire() {
   });
   el.addEventListener('input', (e) => { if (e.target.id === 'p-scale') $('#p-scale-v').textContent = Math.round(e.target.value * 100) + '%'; });
   el.addEventListener('change', (e) => {
-    if (e.target.dataset.act === 'fbfile' && e.target.files[0]) { e.target.files[0].text().then(setFlowApp).then(() => { H.flowChanged(); H.toast('DiagramApp added', 'It runs on every blueprint now.'); render(); }).catch((x) => H.toast('Not added', x.message)); return; }
+    if (e.target.dataset.act === 'fbfile' && e.target.files[0]) { e.target.files[0].text().then(setFlowApp).then(() => { H.flowChanged(); H.toast('The diagram app added', 'It runs on every blueprint now.'); render(); }).catch((x) => H.toast('Not added', x.message)); return; }
     if (e.target.dataset.act !== 'import' || !e.target.files[0]) return;
     const r = new FileReader(); r.onload = () => { try { const n = importAll(JSON.parse(r.result)); H.toast('Restored ' + n + ' settings', 'Reloading…'); setTimeout(() => location.reload(), 900); } catch (err) { H.toast('That file isn’t a room backup'); } }; r.readAsText(e.target.files[0]);
   });
