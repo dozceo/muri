@@ -1,5 +1,12 @@
 # What's new
 
+## 2.9
+- Muri adapts. Today's three things come from what's due, what matters and what's moving, and there is always one for an exam that's near
+- Letters with one suggestion: something is due, a project woke up, nothing moved for weeks, a new folder appeared. Yes, no or not now. Nothing changes until you say yes
+- A letter each Sunday: what moved, what stood still, what's coming
+- The part that moved most this week stands a little higher on the company mat
+- It looks at names, dates and commit titles, never at what's inside your files. Settings, Adapting
+
 ## 2.8
 - All my work: one sheet with every project. What it is, why it matters, how important, what's next, when it's due, and where it stands in the room. Tap Work, or press A
 - Say it once. "The website needs new prices by Friday" lands on the right project, with the day. Write it, or speak it
