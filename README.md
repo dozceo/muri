@@ -10,7 +10,7 @@ It is built with [three.js](https://threejs.org) and [Electron](https://www.elec
 
 ## What's in the room
 
-![The whole room by day: a workbench under a cork board, a red card box with the open windows, shelves, a whiteboard, a plant, and a rug with the Muri logo](docs/pictures/room.jpg)
+![The whole room by day: a workbench under a cork board, a red card box with the open windows, shelves, a whiteboard, a plant, a rug with the Muri logo, and a round bird as big as a chair with a small laptop](docs/pictures/room.jpg)
 
 <table>
 <tr>
@@ -25,13 +25,27 @@ It is built with [three.js](https://threejs.org) and [Electron](https://www.elec
 <td><img src="docs/pictures/radio.jpg" alt="A wooden radio with a battery needle and a blue volume knob"><br><b>A radio.</b> The knob is the volume, the needle is the battery, and the aerial is up while you're online.</td>
 <td><img src="docs/pictures/blueprint-bench.jpg" alt="The same bench drawn as white lines on blue"><br><b>The blueprint room.</b> The same room as white lines on blue. No textures, lights or shadows, so it is easy on the battery and runs on weak graphics.</td>
 </tr>
+<tr>
+<td><img src="docs/pictures/companion.jpg" alt="The bench with a big round bird floating behind it"><br><b>A companion.</b> As big as a chair. It floats about the room, comes along to where you work, carries your letters and today's first thing, and sleeps while you focus. <a href="docs/COMPANION.md">Bring your own</a>.</td>
+<td><img src="docs/pictures/work.jpg" alt="A sheet with every project, its next step and where it stands"><br><b>All your work on one sheet.</b> What each project is, how important it is, what's next and when it's due. Say a thing once and it lands on the right one.</td>
+</tr>
 </table>
+
+### A film from one idea
+
+![The film desk: a storyboard on the right, and a big phone with the words "One list of every order, on your phone" on the left](docs/pictures/film.jpg)
+
+The clapperboard on the shelf opens the film desk. You give one idea. It asks a few questions, asks for the pictures it needs, and shows you a storyboard, each shot already built in 3D. After your yes it plays the film with music, and saves it as an MP4: wide, upright or square, up to 4K. The same film can be saved again for another name, with its own colours and logo. Everything is drawn and encoded on your own computer.
 
 There is more to find:
 
 - **Closing time.** In the evening you write one line about where you stopped. In the morning that card is standing on the bench. Tap it and the project rolls out.
 - **Hold a file to look inside.** Works for pictures, PDFs, Word, Excel, CSV, code and folders. Let go and it drops back.
 - **Search from anywhere.** `Ctrl+Alt+K` finds an app, a file or a project from any program. `Ctrl+Alt+N` saves a thought in two seconds.
+- **It adapts.** Today's three things come from what is due, what matters and what is moving. Now and then a letter asks one thing, with yes, no or not now. Nothing changes until you say yes.
+- **A library.** Your PDF and EPUB books stand on the shelf with their own covers. Open one and turn the pages. It keeps your place and the lines you mark.
+- **A sales ledger.** What you sell, the price, who it's for, how you say it, and the money that came in.
+- **One brief for your AI tools.** Muri can keep a `WORK.md` in a folder you choose, and reads back what a tool finished.
 - **A whiteboard** that keeps what you draw, a shelf with a lava lamp that moves to your music, and a football.
 - **A check-up tag** on the cork board. Muri tests itself on your computer and writes down what works.
 - **Light that follows the clock**, from morning sun to the lamp at night.
@@ -84,6 +98,7 @@ npx serve room
 | `1` to `5` | Room, shelf, wall, bench, board |
 | Arrow keys or two-finger swipe | Walk along the wall, or step in and out |
 | `L` | Where you left off |
+| `A` | All your work |
 | `D` | Your Desktop files |
 | `Space` | Look inside the selected Desktop file |
 | `Esc` | Step back |
@@ -99,14 +114,14 @@ You can change the three `Ctrl+Alt` keys in **Settings**.
 
 ## What it reads, and what leaves your computer
 
-Muri reads the names of your files and apps (for search), the titles of your open windows and small pictures of them (for the box), your Desktop and Downloads folders, and the volume. Window pictures stay in memory and are gone when you quit. You can turn them off in Settings.
+Muri reads the names of your files and apps (for search), the titles of your open windows and small pictures of them (for the box), your Desktop and Downloads folders, your books folder if you choose one, and the volume. To see which projects move, it counts changed files and reads commit titles in the project folders you gave it, never what is inside your files. You can turn that off in Settings, **Adapting**. Window pictures stay in memory and are gone when you quit. You can turn them off in Settings.
 
 **Nothing is sent anywhere unless you set it up.** There is no account, no tracking and no server. These parts use the internet, and each one is off or empty until you use it:
 
 - Looking for a new version, if the copy you use has an update address in `package.json`.
 - Sync between devices, through a Supabase project of your own (`room/config.js`).
 - An inbox service of your own ([docs/INBOX.md](docs/INBOX.md)).
-- Asking an AI to write a whiteboard deck, with your own key.
+- Asking an AI to write a whiteboard deck or a storyboard, with your own Claude, Gemini or OpenRouter key. The key stays on your computer, and pictures and clips are never sent.
 
 ## How it works
 
@@ -115,6 +130,9 @@ main.cjs           the app: windows, shortcuts, tray, opening things
 desk.cjs           what Muri sees of the laptop: windows, volume, check-up, previews, updates
 desk-helper.ps1    puts the room inside the Windows desktop, and talks to Windows
 pc.cjs, finder.cjs apps, recent files, the file index
+brief.cjs          the brief for your AI tools
+activity.cjs       which project folders moved
+books.cjs          your books folder
 preload.cjs        the only bridge between the room and the app
 room/main.js       the room: scene, light, camera, clicks
 room/start.js      the first question, and what each level shows
@@ -125,6 +143,14 @@ room/closing.js    closing time and the morning card
 room/letters.js    the inbox
 room/radio.js      volume, battery, Wi-Fi
 room/peek.js       looking inside a file
+room/places.js     projects, boxes and things on the shelf
+room/work.js       all your work on one sheet; saying.js understands what you say
+room/adapt.js      picks for today and letters with one question
+room/ledger.js     the sales ledger
+room/library.js    the shelf of books; reader.js opens one
+room/pet.js        the companion; carry.js has the things it carries
+room/filmdesk.js   the film desk; film.js writes the storyboard
+room/filmset.js    builds a film in 3D; filmsound.js and filmout.js add the sound and write the MP4
 room/blueprint.js  the blueprint room
 room/parcel.js     updates and the check-up tag
 room/pieces.js     small makers: cards, brass plates, letters, the lamp
@@ -165,6 +191,7 @@ Muri is young. It has been tested on one laptop: Windows 11 with an RTX 4050, wh
 
 - A second screen keeps the normal desktop.
 - Focus holds back Muri's own messages. It can't silence other programs.
+- Films are saved with the video encoder of your graphics card. Without one it still works, only slower.
 - The inbox shows new downloads and your saved thoughts. For mail and messages it needs a service of your own.
 - Windows may show a warning the first time, because the app isn't signed.
 
@@ -182,7 +209,8 @@ Muri was created, designed and directed by [dozceo](https://github.com/dozceo).
 
 Muri is under the [MIT licence](LICENSE). It stands on:
 
-- [three.js](https://threejs.org), [Electron](https://www.electronjs.org), [rough.js](https://roughjs.com) and [anime.js](https://animejs.com) (MIT)
+- [three.js](https://threejs.org), [Electron](https://www.electronjs.org), [rough.js](https://roughjs.com), [anime.js](https://animejs.com) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT)
+- [PDF.js](https://mozilla.github.io/pdf.js) (Apache 2.0)
 - [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack), [Space Grotesk](https://github.com/floriankarsten/space-grotesk), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) and Patrick Hand (SIL Open Font License)
 - The figure in the opening film started from a [MakeHuman](http://www.makehumancommunity.org) mesh (CC0)
 
