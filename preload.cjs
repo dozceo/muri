@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('bench', {
   notify: (t, b) => ipcRenderer.invoke('room:notify', String(t), String(b || '')),
   hello: () => ipcRenderer.send('room:hello'),
   hideQuick: () => ipcRenderer.send('quick:hide'),
+  dictate: () => ipcRenderer.invoke('room:dictate'),
   onQuick: (fn) => on('quick:open', fn),
   startDrag: (p) => ipcRenderer.send('room:startDrag', String(p)),
   // the laptop itself: your open windows, the volume, a check-up, a look inside a file, new versions

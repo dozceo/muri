@@ -134,6 +134,7 @@ public static class MuriWin {
   [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr h, bool alt);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static string Dictate() { keybd_event(0x5B, 0, 0, UIntPtr.Zero); keybd_event(0x48, 0, 0, UIntPtr.Zero); keybd_event(0x48, 0, 2, UIntPtr.Zero); keybd_event(0x5B, 0, 2, UIntPtr.Zero); return "ok"; } // Windows key and H: Windows voice typing
 
   static string B64(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s == null ? "" : s)); }
   static Dictionary<string, string> names = new Dictionary<string, string>();
@@ -224,6 +225,7 @@ while ($true) {
       'min' { Use-Win; $r = [MuriWin]::Min([long]$p[1]) }
       'close' { Use-Win; $r = [MuriWin]::Close([long]$p[1]) }
       'vol' { Use-Win; $r = if ($p.Length -gt 1) { [MuriWin]::SetVolume([float]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)) } else { [MuriWin]::Volume() } }
+      'dictate' { Use-Win; $r = [MuriWin]::Dictate() }
       'mute' { Use-Win; $r = [MuriWin]::SetMute($p[1] -eq '1') }
       'quit' { exit 0 }
     }

@@ -1,6 +1,7 @@
 // The one search box. In the room it opens with Ctrl+K; the desktop app also shows it over any program (Ctrl+Alt+K, Ctrl+Alt+N for a thought).
 import * as P from './places.js';
 import * as TH from './thoughts.js';
+import { hear, tell } from './saying.js';
 import { parseTimer } from './timer.js';
 import { APP, MODES, MODE_INFO, getApps, store, SOURCES, blocksFor, openTarget } from './data.js';
 
@@ -11,7 +12,7 @@ function rank(q, r) { const t = r.t.toLowerCase(), w = words(t), toks = q.split(
 
 /* H: { act(array), toast, boards(), extra() -> more rows, ask(q, el), close() }; quick: true in the small window */
 export function createPalette({ box, input, list, answer, H, quick }) {
-  let rows = [], sel = 0, seq = 0, mode = 'find', pc = { q: '', apps: [], files: [] }, timer = 0; const kinds = { note: 'Write it down. Start with a project’s name and a colon to keep it there.', find: APP ? 'Find an app, a file, a project… or write a thought' : 'Search, or ask Claude…' };
+  let rows = [], sel = 0, seq = 0, mode = 'find', pc = { q: '', apps: [], files: [] }, timer = 0; const kinds = { note: 'Say or write it. Name a project and a day, and it goes there.', find: APP ? 'Find an app, a file, a project… or write a thought' : 'Search, or ask Claude…' };
   const base = () => {
     const out = []; const add = (k, t, act, s, o = {}) => out.push({ k, t, act, s, ...o });
     P.rooms().filter((r) => r.box).forEach((r) => add('Box', r.name, ['visit', r.id], P.inside(r.id).map((x) => x.name).join(', '), { w: 5 })); P.works().forEach((r) => add('Project', r.name, ['mat', r.id], r.left || r.next, { c: P.floorOf(r.floor).color, w: r.state === 'on' || r.state === 'needs_you' ? 10 : 4 }));
@@ -19,7 +20,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
     add('Desk', 'Diagrams', ['plan', 'all'], 'All blueprints and projects', { w: 9 });
     getApps().filter((a) => /^https?:/i.test(a.target) || (APP && /Downloads/i.test(a.name))).forEach((a) => add('Link', a.name, ['open', a.target], a.target.replace(/^https?:\/\//, ''), { w: 6 }));
     P.things().forEach((t) => add('Shelf', t.title, ['thing', t.id], t.note)); H.boards().forEach((b) => add('Board', b.name, ['board', b.id]));
-    add('Do', 'Where I left off', ['left']); add('Do', 'Go through everything I left', ['round']); add('Do', 'New project', ['new']); add('Do', 'More or fewer things in the room', ['level'], 'A few, a fair amount, a lot'); add('Do', 'Show me around', ['tour']); add('Do', 'Close the day', ['close-day'], 'One line about where you stopped'); add('Do', 'Focus for 50 minutes', ['focus'], 'The room goes dark except your task'); add('Do', 'Roll up the mat', ['rollup']); add('Place', 'Radio', ['go', 'radio'], 'Volume, battery, Wi-Fi'); add('Do', 'Blueprint room', ['look', 'lines'], 'White lines on blue, light on the battery'); add('Do', 'Real room', ['look', 'real'], 'Wood, light and shadows'); if (APP?.checkup) { add('Do', 'Check-up', ['checkup'], 'Is everything working on this laptop?'); add('Do', 'Look for a new Muri', ['updates']); } MODES.forEach((m) => add('Mode', MODE_INFO[m].label + ' mode', ['mode', m]));
+    add('Do', 'All my work', ['work'], 'What, why, how important, what’s next', { w: 8 }); add('Do', 'Where I left off', ['left']); add('Do', 'Go through everything I left', ['round']); add('Do', 'New project', ['new']); add('Do', 'More or fewer things in the room', ['level'], 'A few, a fair amount, a lot'); add('Do', 'Show me around', ['tour']); add('Do', 'Close the day', ['close-day'], 'One line about where you stopped'); add('Do', 'Focus for 50 minutes', ['focus'], 'The room goes dark except your task'); add('Do', 'Roll up the mat', ['rollup']); add('Place', 'Radio', ['go', 'radio'], 'Volume, battery, Wi-Fi'); add('Do', 'Blueprint room', ['look', 'lines'], 'White lines on blue, light on the battery'); add('Do', 'Real room', ['look', 'real'], 'Wood, light and shadows'); if (APP?.checkup) { add('Do', 'Check-up', ['checkup'], 'Is everything working on this laptop?'); add('Do', 'Look for a new Muri', ['updates']); } MODES.forEach((m) => add('Mode', MODE_INFO[m].label + ' mode', ['mode', m]));
     TH.all().forEach((t) => add('Thought', t.text, t.room ? ['visit', t.room] : ['go', 'inbox'], P.room(t.room)?.name || 'Inbox'));
     if (!quick) { MODES.forEach((m) => blocksFor(m).forEach((b) => b.title !== 'Empty slot' && add('Block', b.title, ['block', m, b.slot], b.next_action))); store.items.filter((i) => i.source !== 'thought').forEach((i) => add('Inbox', i.meta?.short || i.title, ['go', 'inbox'], (SOURCES[i.source] || SOURCES.other).label + ' · ' + (i.sender || ''))); store.blueprints.forEach((p) => add('Blueprint', p.title, ['plan', p.id], p.project)); }
     return out.concat(H.extra?.() || []);
@@ -27,7 +28,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   const glyph = (r) => (r.icon ? `<img src="${r.icon}" alt="">` : `<i style="--k:${r.c || tone(r.k)}">${esc(r.k === 'File' || r.k === 'Folder' ? '' : r.t[0]?.toUpperCase() || '')}</i>`);
   function build() {
     const raw = input.value.trim(), q = raw.toLowerCase(); let out;
-    if (mode === 'note') { const p = TH.parse(raw); rows = raw ? [{ k: 'Save', t: p.text, s: p.room ? 'to ' + p.room.name : 'to your inbox', act: ['note'], c: p.room ? P.floorOf(p.room.floor).color : '#1d2730' }] : []; sel = 0; return draw(raw); }
+    if (mode === 'note') { const p = hear(raw); rows = raw ? [{ k: 'Save', t: p.text || raw, s: tell(p), act: ['note'], c: p.room ? P.floorOf(p.room.floor).color : '#1d2730' }] : []; sel = 0; return draw(raw); }
     if (!q) { const recent = P.works().filter((r) => P.lastTouch(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)).slice(0, 4).map((r) => ({ k: 'Project', t: r.name, s: r.left || r.next, act: ['mat', r.id], c: P.floorOf(r.floor).color })); out = [{ k: 'Do', t: 'Where I left off', act: ['left'] }, ...recent, ...base().filter((r) => ['Place', 'Link'].includes(r.k))].slice(0, 8); }
     else {
       out = base().map((r) => ({ ...r, z: rank(q, r) + (r.w || 0) })).filter((r) => r.z > (r.w || 0)); if (pc.q === q) { pc.apps.forEach((a) => out.push({ k: 'App', t: a.name, icon: a.icon, act: ['open', a.path], z: a.s + 14 })); pc.files.forEach((f) => out.push({ k: f.dir ? 'Folder' : 'File', t: f.name, s: f.sub, icon: f.icon, act: ['open', f.path], path: f.path, z: f.s - 12 })); }
@@ -44,7 +45,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   function look() { // ask the PC, a moment after you stop typing
     clearTimeout(timer); const q = input.value.trim().toLowerCase(); if (!APP?.find || mode === 'note' || !q) return; const me = ++seq; timer = setTimeout(async () => { const r = await APP.find(q).catch(() => null); if (!r || me !== seq || r.ok === false) return; pc = { q, apps: r.apps || [], files: r.files || [] }; build(); }, pc.q && q.startsWith(pc.q) ? 40 : 70);
   }
-  function save() { const raw = input.value.trim(); if (!raw) return; H.act(['thought', raw]); input.value = ''; H.saved?.(TH.parse(raw)); }
+  function save() { const raw = input.value.trim(); if (!raw) return; H.act(['thought', raw]); input.value = ''; H.saved?.(hear(raw)); }
   async function run(r) { if (!r) return; const a = r.act; if (a[0] === 'note') return save(); if (a[0] === 'ask') return H.ask(input.value.trim(), answer, list); if (a[0] === 'open') { H.close(); const x = await openTarget(a[1]); if (!x.ok) H.toast('Not opened', x.msg); return; } if (a[0] === 'timer' && H.told) { H.act(a); return H.told(a[1] ? a[1] + ' minutes on the clock' : 'Timer stopped'); } H.close(); H.act(a); }
   input.addEventListener('input', () => { sel = 0; build(); look(); });
   input.addEventListener('keydown', (e) => {
