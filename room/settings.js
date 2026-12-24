@@ -7,6 +7,7 @@ import * as P from './places.js';
 import { flowApp, setFlowApp } from './plan.js';
 import { ask, kind, claudeUrl } from './brain.js';
 import { createPalette } from './palette.js';
+import { mic } from './voice.js';
 import { houseTools, houseBrief } from './sheet.js';
 import { boards } from './board.js';
 
@@ -222,7 +223,7 @@ function wire() {
   const P_ = createPalette({ box: $('#palette .box'), input: inp, list, answer, H: { act: (a) => H.act(a), toast: H.toast, boards, ask: concierge, close: closePalette, saved: () => closePalette(),
     extra: () => [...(H.desktopFiles?.() || []).map((f) => ({ k: f.dir ? 'Folder' : 'File', t: f.name, s: 'Desktop', icon: f.icon, path: f.path, act: ['open', f.path], w: 6 })), ...TABS.map(([k, l]) => ({ k: 'Settings', t: l, act: ['settings', k] }))] } });
   pal.addEventListener('click', (e) => { if (e.target === pal) closePalette(); }); $('#pal-save').addEventListener('click', () => { if (inp.value.trim()) H.act(['thought', inp.value.trim()]); closePalette(); });
-  window.openPalette = (m) => { pal.classList.add('on'); P_.open(m); };
+  mic($('#pal-mic'), inp, { say: H.toast }); window.openPalette = (m) => { pal.classList.add('on'); P_.open(m); };
 }
 export function closePalette() { $('#palette').classList.remove('on'); $('#pal-q').blur(); }
 export function openPalette(m = 'find') { window.openPalette(m); }
