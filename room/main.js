@@ -521,14 +521,14 @@ const hideForAO = gtao.overrideVisibility.bind(gtao); gtao.overrideVisibility = 
 if (!LINES) composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.17, 0.6, 1.0);
 if (!LINES) { composer.addPass(bloom); composer.addPass(new OutputPass()); }
-gtao.enabled = perf.ao; bloom.enabled = perf.bloom;
+gtao.enabled = perf.ao && sc !== 'library'; bloom.enabled = perf.bloom;
 if (batt) batt.addEventListener('chargingchange', () => { power.battery = !batt.charging; if (perf.preset === 'auto') applyPerf(); });
 function applyPerf() {
   perf = getPerf();
   renderer.setPixelRatio(pixelRatio()); composer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = perf.msaa; t.dispose(); }
   if (sun.shadow.mapSize.x !== perf.shadow) { sun.shadow.mapSize.set(perf.shadow, perf.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  gtao.enabled = perf.ao; bloom.enabled = perf.bloom; renderer.shadowMap.needsUpdate = true; kick();
+  gtao.enabled = perf.ao && sc !== 'library'; bloom.enabled = perf.bloom; renderer.shadowMap.needsUpdate = true; kick();
 }
 
 /* ---------------- light that follows the clock ---------------- */
@@ -795,7 +795,7 @@ initPickup({ toast: appHooks.toast, mat: (id) => rollOut(id), go: (v) => goTo(v)
 initPanels({ ...appHooks, mode: () => mode });
 initSettings({ ...appHooks, act, mode: (m) => { if (MODES.includes(m)) switchMode(m); }, desktopFiles: () => desktopFiles() });
 initDesktop({ ...appHooks, mode: () => mode });
-initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, book: (id) => openBookById(id), deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, look: (id) => lookThrough(id), thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
+initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, book: (id) => openBookById(id), film: (id) => makeFilm(id), deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, look: (id) => lookThrough(id), thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
   toBench: async (b) => { await saveBlock(b); closeSheet(true); if (mode !== b.mode) switchMode(b.mode); paintBlocks(); updateClock(); goTo('bench'); toast('On the bench', b.title); }, closed: (c) => { pullCase(null); round = null; if (view === 'place') { if (c.type === 'room') goTo('house'); } } });
 wirePanels(deckFrame);
 let appCfg = {};
@@ -994,7 +994,7 @@ function aimCamera() {
   c.lookAt(look); if (c.fov !== cur.fov) { c.fov = cur.fov; c.updateProjectionMatrix(); }
   if (sc === 'room' && (shift.x || shift.y || camera.view?.enabled)) { if (shift.x || shift.y) camera.setViewOffset(innerWidth, innerHeight, shift.x, shift.y, innerWidth, innerHeight); else camera.clearViewOffset(); }
 }
-function renderNow() { gtao.enabled = perf.ao; bloom.enabled = perf.bloom; aimCamera(); composer.render(); }
+function renderNow() { gtao.enabled = perf.ao && sc !== 'library'; bloom.enabled = perf.bloom; aimCamera(); composer.render(); }
 function frame(now) {
   requestAnimationFrame(frame); if (resting || desk?.isOpen()) { lastT = now; return; } const dt = Math.min(0.06, (now - lastT) / 1000); lastT = now; moving = false;
   if (tween) {
@@ -1021,7 +1021,7 @@ function frame(now) {
   }
   if (!moving && wasMoving) { dirty = true; renderer.shadowMap.needsUpdate = true; }
   wasMoving = moving; if (!dirty) return;
-  const lite = moving && perf.runs !== 'beautiful'; gtao.enabled = perf.ao && !lite; bloom.enabled = perf.bloom && !lite;
+  const lite = moving && perf.runs !== 'beautiful'; gtao.enabled = perf.ao && !lite && sc !== 'library'; bloom.enabled = perf.bloom && !lite;
   aimCamera(); composer.render(); placeOverlay(!tween); dirty = false; frames++;
   if (frames === 1) { document.body.classList.add('ready'); requestAnimationFrame(() => (window.muriIntro ? window.muriIntro.ready() : document.body.classList.add('opened'))); }
 }
