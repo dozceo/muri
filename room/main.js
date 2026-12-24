@@ -867,7 +867,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (sc === 'house') { const c = house.pick(aim(e.clientX, e.clientY).ray); canvas.style.cursor = c ? 'pointer' : 'default'; if (c !== hoverCell && !PHONE) { [hoverCell, c].forEach((x) => { if (x) x.want = x.r.state === 'on' ? 1 : x.r.state === 'needs_you' ? 0.8 : x === c && !['new', 'more'].includes(x.r.special) ? 0.55 : 0; }); hoverCell = c; } showTip(c && view === 'house' ? cellTip(c) : '', e); return kick(); }
   gazeAt(e.clientX, e.clientY);
   if (view === 'room') {
-    if (pet.state.on && pick(e.clientX, e.clientY, [pet.group])) { if (hoverZone) { hoverZone = null; placeOverlay(true); } canvas.style.cursor = 'pointer'; tip.style.opacity = 0; return; } const q = pick(e.clientX, e.clientY, [parcel.object(), radio.group].filter(Boolean)), h = q && q.object.userData.zone ? q : pickZone(e.clientX, e.clientY); if (pick(e.clientX, e.clientY, [wins.root])) { if (hoverZone) { hoverZone = null; placeOverlay(true); } canvas.style.cursor = 'pointer'; return showTip(boxTip(), e); } const z = h ? h.object.userData.zone : null;
+    if (pet.here() && pick(e.clientX, e.clientY, [pet.group])) { if (hoverZone) { hoverZone = null; placeOverlay(true); } canvas.style.cursor = 'pointer'; tip.style.opacity = 0; return; } const q = pick(e.clientX, e.clientY, [parcel.object(), radio.group].filter(Boolean)), h = q && q.object.userData.zone ? q : pickZone(e.clientX, e.clientY); if (pick(e.clientX, e.clientY, [wins.root])) { if (hoverZone) { hoverZone = null; placeOverlay(true); } canvas.style.cursor = 'pointer'; return showTip(boxTip(), e); } const z = h ? h.object.userData.zone : null;
     if (z !== hoverZone) { hoverZone = z; canvas.style.cursor = z ? 'pointer' : 'default'; placeOverlay(true); }
     tip.style.opacity = 0; if (!custom.parallax) return;
   } else if (view === 'kick') { canvas.style.cursor = 'pointer'; return; }
@@ -897,7 +897,7 @@ canvas.addEventListener('pointermove', (e) => { if (knobbing) turnKnob(e); });
 const letGo = () => { knobbing = false; }; canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercancel', letGo);
 canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
   if (tween || moved || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
-  if (view === 'room' && pick(e.clientX, e.clientY, [pet.group])) return speak(pet.tap()); if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
+  if (view === 'room' && pet.here() && pick(e.clientX, e.clientY, [pet.group])) return speak(pet.tap()); if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
   if (view === 'room') { const o = parcel.object(); if (o && pick(e.clientX, e.clientY, [o])) return goTo('parcel'); const h = pickZone(e.clientX, e.clientY); if (!h) return pickupOpen() ? closePickup() : undefined; if (h.object === ball) return goTo('kick'); return goTo(h.object.userData.zone); }
   if (view === 'library') { if (flipped) { flipped = false; return; } let q = pick(e.clientX, e.clientY, library.cards())?.object; while (q && !q.userData.book) q = q.parent; const i = library.cards().indexOf(q); if (i < 0) return; return i === library.state.at ? bookAct('read') : library.to(i); }
   if (view === 'flip') { if (flipped) { flipped = false; return; } const q = pick(e.clientX, e.clientY, flip.cards()), i = q?.object.userData.flip; if (i === undefined) return; return i === flip.state.at ? launch(flip.current().to) : flip.to(i); }
