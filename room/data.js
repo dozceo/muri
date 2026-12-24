@@ -6,6 +6,7 @@ import * as kv from './kv.js';
 import conf from './config.js';
 import { gmail, gmailOn } from './feeds.js';
 import * as TH from './thoughts.js';
+import * as SUG from './suggest.js';
 
 export const MODES = ['build', 'sell', 'create', 'ops'];
 export const MODE_INFO = {
@@ -28,6 +29,8 @@ export const SOURCES = {
   calls: { label: 'Calls', color: '#1F8F86' },
   file: { label: 'Downloads', color: '#8C7A5C' },
   thought: { label: 'Thought', color: '#1D2730' },
+  muri: { label: 'Muri', color: '#D8262C' },
+  tool: { label: 'Your AI tools', color: '#6B3FD4' },
   other: { label: 'Other', color: '#8A8F96' },
 };
 export const KINDS = { reply: 'Reply', do: 'Do', read: 'Read' };
@@ -35,7 +38,7 @@ export const KINDS = { reply: 'Reply', do: 'Do', read: 'Read' };
 const LS = 'muri.bench.';
 export function lsGet(k, d) { try { const v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 // These follow you between devices (see kv.js); the rest stay on this device.
-const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes', 'deckSets', 'ledger'];
+const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes', 'deckSets', 'ledger', 'sug', 'sugSaid'];
 export function lsSet(k, v) { let ok = true; try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { ok = false; } if (SYNCED.includes(k)) kv.set('set-' + k, v); return ok; }
 export function fromSync(key, v) { if (!key.startsWith('set-')) return false; try { localStorage.setItem(LS + key.slice(4), JSON.stringify(v)); } catch (e) { /* full */ } return true; }
 
@@ -98,14 +101,14 @@ export async function loadAll() {
   if (isConfigured()) {
     try {
       const [items, blocks, blueprints] = await Promise.all([api('/items'), api('/blocks'), api('/blueprints')]);
-      Object.assign(state, { live: true, error: '', items: [...[...TH.asItems(), ...localItems(), ...gmail.items].filter((l) => !(done[l.id] && (!done[l.id].until || done[l.id].until > Date.now()))).filter((l) => !items.some((i) => i.title === l.title && i.source === l.source)), ...items], blocks, sample: false, blueprints: blueprints.map((b) => ({ ...b, alias: SAMPLE_BLUEPRINTS.find((x) => x.title === b.title)?.id })) });
+      Object.assign(state, { live: true, error: '', items: [...[...SUG.asItems(), ...TH.asItems(), ...localItems(), ...gmail.items].filter((l) => !(done[l.id] && (!done[l.id].until || done[l.id].until > Date.now()))).filter((l) => !items.some((i) => i.title === l.title && i.source === l.source)), ...items], blocks, sample: false, blueprints: blueprints.map((b) => ({ ...b, alias: SAMPLE_BLUEPRINTS.find((x) => x.title === b.title)?.id })) });
       return state;
     } catch (e) { state.error = String(e.message || e); }
   }
   state.live = false;
   const samples = window.bench || conf.setup || gmailOn() ? [] : SAMPLE_ITEMS;
   state.sample = samples.length > 0;
-  state.items = [...TH.asItems(), ...localItems(), ...gmail.items, ...samples].filter((i) => !done[i.id] || (done[i.id].until && done[i.id].until < Date.now())).map((i) => ({ ...i, status: 'new' }));
+  state.items = [...SUG.asItems(), ...TH.asItems(), ...localItems(), ...gmail.items, ...samples].filter((i) => !done[i.id] || (done[i.id].until && done[i.id].until < Date.now())).map((i) => ({ ...i, status: 'new' }));
   const ob = lsGet('blocks', {});
   state.blocks = SAMPLE_BLOCKS.map((b) => ({ ...b, ...(ob[b.mode + b.slot] || {}) }));
   const bp = lsGet('blueprints', null);
@@ -119,7 +122,7 @@ export function counts(list = state.items) { const c = { reply: 0, do: 0, read: 
 
 export async function setItem(id, patch) {
   const it = state.items.find((i) => i.id === id);
-  if (/^(loc|gm|th)-/.test(String(id))) { if (patch.status === 'done' && String(id).startsWith('th-')) TH.finish(id); else if (patch.status === 'done' && String(id).startsWith('loc-')) dropLocalItem(id); else { const d = lsGet('done', {}); d[id] = { until: Date.parse(patch.snooze_until) || 0 }; lsSet('done', d); } }
+  if (/^(loc|gm|th|sg)-/.test(String(id))) { if (String(id).startsWith('sg-')) { SUG.answer(id, patch.status === 'snoozed' ? 'later' : 'no'); } else if (patch.status === 'done' && String(id).startsWith('th-')) TH.finish(id); else if (patch.status === 'done' && String(id).startsWith('loc-')) dropLocalItem(id); else { const d = lsGet('done', {}); d[id] = { until: Date.parse(patch.snooze_until) || 0 }; lsSet('done', d); } }
   else if (state.live) await api('/items/' + id, { method: 'PATCH', body: JSON.stringify(patch) });
   else { const d = lsGet('done', {}); d[id] = { until: patch.snooze_until ? Date.parse(patch.snooze_until) : 0 }; lsSet('done', d); }
   if (patch.status === 'done' || patch.status === 'snoozed') state.items = state.items.filter((i) => i.id !== id);

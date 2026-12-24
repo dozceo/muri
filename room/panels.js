@@ -29,7 +29,7 @@ export function renderInbox() {
       <article class="card p${i.priority}" data-id="${esc(i.id)}">
         <div class="meta"><i style="background:${(SOURCES[i.source] || SOURCES.other).color}"></i>${esc((SOURCES[i.source] || SOURCES.other).label)} · ${esc(i.sender || '')}<span>${timeAgo(i.received_at)}</span></div>
         <b>${esc(i.meta?.short || i.title)}</b>${i.body ? `<p>${esc(i.body)}</p>` : ''}
-        <div class="acts"><button data-act="done">Done</button><button data-act="snooze">Tomorrow</button><button data-act="block">Make a block</button>${i.url ? `<button data-act="open" data-v="${esc(i.url)}">Open</button>` : ''}<em style="color:${MODE_INFO[i.mode]?.color || '#888'}">${MODE_INFO[i.mode]?.label || ''}</em></div>
+        <div class="acts">${i.sug ? `<button data-act="sg-yes"><b>${esc(i.yes)}</b></button><button data-act="sg-no">No</button><button data-act="sg-later">Not now</button>` : '<button data-act="done">Done</button><button data-act="snooze">Tomorrow</button><button data-act="block">Make a block</button>'}${i.url ? `<button data-act="open" data-v="${esc(i.url)}">Open</button>` : ''}<em style="color:${MODE_INFO[i.mode]?.color || '#888'}">${MODE_INFO[i.mode]?.label || ''}</em></div>
       </article>`).join('') || '<p class="empty">Nothing here.</p>'}</section>`;
   }).join('');
 }
@@ -40,6 +40,7 @@ async function inboxAct(btn) {
   if (act === 'open') { const r = await openTarget(btn.dataset.v); if (!r.ok) toast('Not opened', r.msg); return; }
   if (!id) return;
   try {
+    if (act.startsWith('sg-')) { card.classList.add('gone'); hooks.suggest(id, act.slice(3)); }
     if (act === 'done') { card.classList.add('gone'); await setItem(id, { status: 'done' }); toast('Filed', 'Moved to the archive drawer.'); }
     if (act === 'snooze') { const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(9, 0, 0, 0); card.classList.add('gone'); await setItem(id, { status: 'snoozed', snooze_until: t.toISOString() }); toast('Snoozed', 'Back on the tray tomorrow at 9.'); }
     if (act === 'block') { const it = store.items.find((i) => i.id === id); hooks.pickSlot(it); return; }

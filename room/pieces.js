@@ -47,7 +47,7 @@ export function benchLamp(M) { // the arm bends from the base to `head`; the sha
 }
 
 /* ---------- letters: what each kind of message looks like ---------- */
-const LOOK = { whatsapp: ['wa', '#eef8ee', '#1f9d61'], gmail: ['mail', '#f7f1e4', '#d8262c'], zoho: ['mail', '#f7f1e4', '#e08a1e'], github: ['slip', '#eceef1', '#3c3f45'], deploy: ['slip', '#f0ebfa', '#7a57c8'], app: ['slip', '#e9f1fd', '#2b6fd9'], calls: ['slip', '#e6f5f3', '#1f8f86'], file: ['slip', '#e2c9a2', '#8c6b3c'], thought: ['note', '#ffe07a', '#6d5a10'], other: ['slip', '#f1f1ee', '#8a8f96'] };
+const LOOK = { whatsapp: ['wa', '#eef8ee', '#1f9d61'], gmail: ['mail', '#f7f1e4', '#d8262c'], zoho: ['mail', '#f7f1e4', '#e08a1e'], github: ['slip', '#eceef1', '#3c3f45'], deploy: ['slip', '#f0ebfa', '#7a57c8'], app: ['slip', '#e9f1fd', '#2b6fd9'], calls: ['slip', '#e6f5f3', '#1f8f86'], file: ['slip', '#e2c9a2', '#8c6b3c'], thought: ['note', '#ffe07a', '#6d5a10'], muri: ['note', '#fff6df', '#d8262c'], tool: ['slip', '#efe9fd', '#6b3fd4'], other: ['slip', '#f1f1ee', '#8a8f96'] };
 export const paperOf = (src) => (LOOK[src] || LOOK.other)[1];
 export function letterFace(it, big, label = '', when = '') { // big: the letter opened in front of you
   const [kind, paper, ink] = LOOK[it.source] || LOOK.other, W = big ? 1300 : 720, H = Math.round(W * 0.7);
