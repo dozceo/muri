@@ -10,7 +10,7 @@ It is built with [three.js](https://threejs.org) and [Electron](https://www.elec
 
 ## What's in the room
 
-![The whole room by day: a workbench under a cork board, a red card box with the open windows, shelves, a whiteboard, a plant, a rug with the Muri logo, and a round bird as big as a chair with a small laptop](docs/pictures/room.jpg)
+![The whole room by day: a workbench under a cork board, a red card box with the open windows, shelves, a whiteboard, a plant, and a rug with the Muri logo](docs/pictures/room.jpg)
 
 <table>
 <tr>
