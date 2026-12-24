@@ -10,7 +10,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
-const makePc = require('./pc.cjs'); const makeBrief = require('./brief.cjs'); const activity = require('./activity.cjs'); const makeDesk = require('./desk.cjs'); const PKG = require('./package.json');
+const makePc = require('./pc.cjs'); const makeBrief = require('./brief.cjs'); const activity = require('./activity.cjs'); const makeBooks = require('./books.cjs'); const makeDesk = require('./desk.cjs'); const PKG = require('./package.json');
 
 const ROOT = path.join(__dirname, 'room');
 const ICON = path.join(__dirname, 'icon.ico');
@@ -33,7 +33,8 @@ try { cfg = { ...DEF, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e)
 if (cfg.softGL) { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); } // no working graphics driver: draw the blueprint room on the processor
 const saveCfg = () => { try { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); } catch (e) { console.error(e); } };
 function ingestKey() { if (!cfg.ingestKeyEnc) return ''; try { return safeStorage.decryptString(Buffer.from(cfg.ingestKeyEnc, 'base64')); } catch (e) { return ''; } }
-const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, briefDir: brief?.dir() || '', hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
+const books = makeBooks({ cfg: () => cfg, save: () => saveCfg() });
+const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, briefDir: brief?.dir() || '', booksDir: books.dir(), hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
 
 let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, brief = null, quick = null, roomUp = false, desk = null; const waiting = [], started = { room: 0 };
 
@@ -360,6 +361,9 @@ handle('room:setConfig', (p = {}) => {
 });
 // what moved in the project folders: names and dates only (activity.cjs)
 handle('room:activity', (dirs, root) => (Array.isArray(dirs) ? activity(dirs, typeof root === 'string' && root ? root : '') : null));
+// your books: a folder you chose, only PDF and EPUB files in it (books.cjs)
+handle('room:books', () => books.list());
+handle('room:booksFolder', async (off) => { if (off) return books.choose(''); const d = await pc.pickFolder(cfg.booksDir || ''); return d ? books.choose(d) : { ok: false, error: '' }; });
 // one brief for your AI tools, in a folder you chose (brief.cjs)
 handle('room:brief', (text) => (brief ? brief.write(text) : { ok: false, error: 'Not ready' }));
 handle('room:briefFolder', async (off) => { if (off) return brief.choose(''); const d = await pc.pickFolder(cfg.briefDir || ''); return d ? brief.choose(d) : { ok: false, error: '' }; });
@@ -370,7 +374,7 @@ handle('room:saveBackup', async (json) => {
   try { fs.writeFileSync(r.filePath, json); return { ok: true, path: r.filePath }; } catch (e) { return { ok: false, error: e.message }; }
 });
 // a setup file in the data folder fills the room with your projects once (see room/setup.js); what was there is saved next to it first
-handle('room:setup', () => { try { const f = path.join(app.getPath('userData'), 'setup.json'); if (fs.statSync(f).size > 6e6) return null; const s = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); if (typeof s.briefDir === 'string' && cfg.briefDir === undefined) brief?.choose(s.briefDir); return { setup: s }; } catch (e) { return null; } });
+handle('room:setup', () => { try { const f = path.join(app.getPath('userData'), 'setup.json'); if (fs.statSync(f).size > 6e6) return null; const s = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); if (typeof s.briefDir === 'string' && cfg.briefDir === undefined) brief?.choose(s.briefDir); if (typeof s.booksDir === 'string' && cfg.booksDir === undefined) books.choose(s.booksDir); return { setup: s }; } catch (e) { return null; } });
 handle('room:setupBackup', (json) => { try { let f = path.join(app.getPath('userData'), 'before setup.json'); if (fs.existsSync(f)) f = path.join(app.getPath('userData'), 'before setup ' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.json'); fs.writeFileSync(f, json); return { ok: true, path: f }; } catch (e) { return { ok: false, error: e.message }; } });
 handle('room:openDataFolder', () => shell.openPath(app.getPath('userData')));
 handle('room:quit', () => app.quit());
@@ -456,6 +460,7 @@ app.whenReady().then(() => {
     let rel = decodeURIComponent(u.pathname); if (rel === '/' || !rel) rel = '/index.html';
     const file = path.normalize(path.join(ROOT, rel));
     if (u.host === 'flow') return flowPage(u.pathname);
+    if (u.host === 'app' && rel.startsWith('/book/')) return books.serve(rel.slice(6), req.headers.get('range'));
     if (u.host !== 'app' || !file.startsWith(ROOT + path.sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });

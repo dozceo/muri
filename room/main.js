@@ -45,6 +45,9 @@ import * as SAY from './saying.js';
 import { createWork } from './work.js';
 import * as SUG from './suggest.js';
 import * as ADAPT from './adapt.js';
+import * as BOOKS from './books.js';
+import { createLibrary } from './library.js';
+import { createReader } from './reader.js';
 import { workBrief } from './brief.js';
 import * as DAY from './day.js';
 import { createStart, level, chosen, LEVELS } from './start.js';
@@ -409,7 +412,7 @@ shelf.add(action(ard, 'Arduino · circuits', 'hobby · LTspice and Arduino IDE')
 const ico = put(mesh(new THREE.IcosahedronGeometry(0.075, 0), M.gold), WSX, 2.155, WSZ + 0.08, 0.3, 0.6, 0); shelf.add(action(ico, 'Blender sculpture', 'hobby · .glb models'));
 add(shelf, put(cyl(0.06, 0.05, 0.11, M.terracotta), WSX, 2.133, WSZ + 0.36));
 add(shelf, put(pothos(18, 0.045, 0.32), WSX, 2.19, WSZ + 0.36));
-for (let i = 0; i < 4; i++) add(shelf, put(box(0.2, 0.035, 0.27, std({ color: bookCols[i + 1], roughness: 0.7 }), 0.003), WSX, 2.096 + i * 0.036, WSZ + 0.6, 0, (Math.random() - 0.5) * 0.2, 0));
+const stack = new THREE.Group(); for (let i = 0; i < 4; i++) add(stack, put(box(0.2, 0.035, 0.27, std({ color: bookCols[i + 1], roughness: 0.7 }), 0.003), WSX, 2.096 + i * 0.036, WSZ + 0.6, 0, (Math.random() - 0.5) * 0.2, 0)); stack.userData.library = 1; shelf.add(action(stack, 'Library · your books', ''));
 // a football by the shelves
 const BALL = new THREE.Vector3(SX + 0.5, 0.12, SZ + 1.05); const ball = mesh(new THREE.SphereGeometry(0.12, 40, 28), std({ map: ballTexture(), roughness: 0.42 })); ball.position.copy(BALL); ball.rotation.set(0.4, 0.3, 0); room.add(ball); ball.userData.ball = 1; action(ball, 'Football · keep it up', ''); ball.userData.zone = 'shelf';
 zone('shelf', shelf);
@@ -528,9 +531,11 @@ function tickLight(force) { const d = dayNow(); const party = MU.music.on && sc 
 const mailCount = () => (store.sample ? 0 : store.items.filter((i) => i.kind !== 'read').length);
 const house = createHouse({ mats: { maple: M.oakLight }, env: scene.environment, phone: PHONE, getCustom, mailCount });
 house.camera.aspect = innerWidth / innerHeight; house.camera.updateProjectionMatrix();
-const cam = () => (sc === 'house' ? house.camera : camera);
+const library = createLibrary({ env: scene.environment, wood: M.walnut, phone: PHONE, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { changed: () => started && bar2() } });
+const reader = createReader({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), changed: (f) => roomsChanged(f), closed: () => { document.body.classList.remove('reading'); library.closeBook(); bar2(); } });
+const cam = () => (sc === 'house' ? house.camera : sc === 'library' ? library.camera : camera);
 let houseUp = false; function buildHouse() { if (houseUp) return; houseUp = true; if (LINES) house.scene.background = null; house.layout(); house.setDay(dayNow()); house.liftTo('ops', true); setTimeout(() => house.liftTo('studio'), 900); }
-function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : scene; renderPass.camera = gtao.camera = h ? house.camera : camera; renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = h ? 'none' : ''; }
+function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : scene; renderPass.camera = gtao.camera = cam(); renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
 
 /* ---------------- camera views: each says how much width it must show, so it also fits an upright phone ---------------- */
 const V = {
@@ -554,17 +559,17 @@ const V = {
   lava: { pos: [-1.98, 1.42, -0.86], at: [SX, 1.29, SZ + 0.6], fov: 34, w: 0.42 },
   kick: { pos: [0.1, 1.35, 3.5], at: [0.1, 1.3, -3], fov: 50, w: 3.4 },
 };
-const ZONES = ['shelf', 'wall', 'bench', 'board']; const PARENT = { ledger: 'bench', plan: 'bench', clock: 'bench', today: 'bench', flip: 'bench', card: 'bench', mat: 'bench', letter: 'bench', radio: 'bench', parcel: 'bench', tag: 'wall', lava: 'shelf', kick: 'shelf' }; const PASSING = ['ledger', 'flip', 'plan', 'kick', 'place', 'card', 'mat', 'letter', 'radio', 'parcel', 'tag']; // places Muri doesn't open on next time
+const ZONES = ['shelf', 'wall', 'bench', 'board']; const PARENT = { library: 'shelf', ledger: 'bench', plan: 'bench', clock: 'bench', today: 'bench', flip: 'bench', card: 'bench', mat: 'bench', letter: 'bench', radio: 'bench', parcel: 'bench', tag: 'wall', lava: 'shelf', kick: 'shelf' }; const PASSING = ['library', 'ledger', 'flip', 'plan', 'kick', 'place', 'card', 'mat', 'letter', 'radio', 'parcel', 'tag']; // places Muri doesn't open on next time
 function solve(name) {
   if (name === 'flip' && flip.state.home === 'shelf') name = 'flipshelf'; const a = innerWidth / innerHeight, v = name === 'bench' && a < 0.8 ? { ...V.bench, pos: [BX - 0.03, 2.02, -0.12], at: [BX - 0.03, 0.86, -1.62], w: 2.5 } : V[name]; const pos = new THREE.Vector3(...v.pos), at = new THREE.Vector3(...v.at); const dir = pos.clone().sub(at); let dist = dir.length(); dir.normalize(); const need = (d) => (2 * Math.atan(v.w / 2 / d / a) * 180) / Math.PI; let fov = Math.max(v.fov, need(dist)); const cap = Math.max(v.fov, 64);
   if (fov > cap) { dist = v.w / 2 / a / Math.tan((cap * Math.PI) / 360); pos.copy(at).addScaledVector(dir, dist); pos.set(Math.max(-2.9, Math.min(2.9, pos.x)), Math.min(2.6, pos.y), Math.min(5.4, pos.z)); fov = Math.min(88, Math.max(cap, need(pos.distanceTo(at)))); } return { pos, at, fov };
 }
 const houseRect = () => (narrow() ? { x: 0, y: 56, w: innerWidth, h: innerHeight - 56 - 78 } : { x: 0, y: 42, w: innerWidth, h: innerHeight - 42 - 56 });
 const placeRect = () => (narrow() ? { x: 0, y: 54, w: innerWidth, h: sheetOpen() ? innerHeight * 0.36 : innerHeight - 140 } : { x: 0, y: 50, w: innerWidth - (sheetOpen() ? 440 : 0), h: innerHeight - 120 });
-function goal(name) { if (name === 'house') return vec(house.frame(null, houseRect())); if (name === 'place') return vec(house.frame(placeId, placeRect())); return solve(name); }
+function goal(name) { if (name === 'library') return library.goal(); if (name === 'house') return vec(house.frame(null, houseRect())); if (name === 'place') return vec(house.frame(placeId, placeRect())); return solve(name); }
 const vec = (f) => ({ pos: new THREE.Vector3(...f.pos), at: new THREE.Vector3(...f.at), fov: f.fov });
 
-const known = (n) => n === 'house' || !!V[n]; let placeId = null; const hashName = location.hash.slice(1);
+const known = (n) => n === 'house' || n === 'library' || !!V[n]; let placeId = null; const hashName = location.hash.slice(1);
 let view = known(hashName) && !PASSING.includes(hashName) ? hashName : V[lsGet('view', '')] ? lsGet('view') : 'room';
 const cur = { pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 50 };
 let tween = null, started = false; const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -582,6 +587,8 @@ function goTo(name, o = {}) {
   if (toHouse) buildHouse(); view = name; if (!toHouse) house.liftTo('studio'); if (!PASSING.includes(name)) lsSet('view', name); hoverZone = null; tip.style.opacity = 0;
   try { history.replaceState(null, '', '#' + (name === 'place' ? 'house' : name)); } catch (e) { /* sandboxed */ }
   updateHud(); const quick = o.jump;
+  if (name === 'library') { if (sc === 'house') { setScene('room'); snap(goal('shelf')); } renderNow(); library.enter(canvas, o.book); const land = () => { setScene('library'); const g = library.goal(); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.03, 0.2)), at: g.at, fov: g.fov }); fly(g, 800); }; return quick ? (setScene('library'), snap(goal(name))) : crossfade(land); }
+  if (from === 'library' && sc === 'library') { library.leave(); const back = () => { setScene('room'); snap(goal(toHouse ? 'room' : name)); if (toHouse) goTo(name, { force: true }); }; return quick ? back() : crossfade(back); }
   if (toHouse && sc !== 'house') { const land = () => { setScene('house'); snap(vec(house.frame('_studio', fullRect()))); fly(goal(name), name === 'place' ? 1200 : 1350); }; if (quick) { setScene('house'); return snap(goal(name)); } return crossfade(land); }
   if (!toHouse && sc === 'house') { const enter = () => crossfade(() => { setScene('room'); const g = goal(view === 'house' || view === 'place' ? 'room' : view); const r = solve('room'); snap({ pos: r.pos.clone().add(new THREE.Vector3(0, 0.04, 0.95)), at: r.at.clone(), fov: r.fov }); fly(g, 1250); }); if (quick) { setScene('room'); return snap(goal(name)); } return fly(vec(house.frame('_studio', fullRect())), 760, enter); }
   if (quick) return snap(goal(name)); fly(goal(name), toHouse ? 950 : PARENT[name] === from || PARENT[from] === name ? 1050 : 1350);
@@ -734,7 +741,7 @@ function saveThought(text) { // say it once: it finds the project, the day and w
 const work = createWork({ toast: (t, s, x) => toast(t, s, x), changed: (fl, light) => roomsChanged(fl, light), say: (t) => saveThought(t), visit: (id) => visit(id), mat: (id) => rollOut(id), newProject: () => newRoom() });
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ work: () => work.open(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
+  ({ work: () => work.open(x), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
     'new-from': () => { const id = P.newId('r'), name = String(x).split(/[\\/]/).filter(Boolean).pop(); lsSet('newDirs', lsGet('newDirs', []).filter((f) => f !== x)); P.saveRoom({ id, floor: 'build', name: name.slice(0, 40), state: 'on', next: '', left: '', trail: [], links: [], bp: '', dir: x, kit: ['folder'], order: Date.now() }); roomsChanged('build', true); toast(name, 'It’s on the shelf', { label: 'Open it', fn: () => visit(id) }); }, go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 /* ---------- today's three, and what each of the four boxes holds ---------- */
@@ -743,6 +750,13 @@ function writeToday() { if (level() === 1) return oneThing(); const l = DAY.toda
 function editBox(m) { const mine = lsGet('modes', {})[m] || {}, name = mine.label || MODE_INFO[m].label[0] + MODE_INFO[m].label.slice(1).toLowerCase(), bl = blocksFor(m), no = (b) => b.title === 'Empty slot' || b.state === 'done'; paper(`<header><b>What are you doing here?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><div class="two"><label>This box is called<input id="x-name" maxlength="10" autocomplete="off" value="${escH(name)}"></label><label>In a few words<input id="x-sub" maxlength="20" autocomplete="off" value="${escH(MODE_INFO[m].sub)}"></label></div>${bl.map((b, i) => `<div class="two"><label>${['First thing', 'Second thing', 'Third thing'][i]}<input id="x-t${i}" maxlength="60" autocomplete="off" value="${escH(no(b) ? '' : b.title)}"></label><label>Next step<input id="x-n${i}" maxlength="120" autocomplete="off" value="${escH(no(b) ? '' : b.next_action)}"></label></div>`).join('')}<footer><button class="btn pri">Keep it</button></footer>`, async (el) => {
   const v = (id) => el.querySelector(id).value.trim(); saveMode(m, { label: v('#x-name'), sub: v('#x-sub') }); for (let i = 0; i < 3; i++) { const b = bl[i], t = v('#x-t' + i), n = v('#x-n' + i); if (!t && no(b)) continue; await saveBlock(t ? { ...b, title: t, next_action: n, ...(no(b) ? { org: '', state: 'running', progress: 0, detail: '', opens: [] } : {}) } : { ...b, org: '', title: 'Empty slot', next_action: 'Tap the lit key to write here', state: 'idle', progress: 0, detail: '', opens: [], blueprint: '' }).catch((e) => toast('Could not save', e.message)); } modesChanged(); toast('Kept', MODE_INFO[m].label); }, true); }
 function modesChanged() { MODES.forEach((m) => { keyTex[m].forEach((k) => k.dispose()); keyTex[m] = [keyCanvas(m, false), keyCanvas(m, true)]; }); keyObjs.forEach((k, i) => { k.userData.action.title = MODE_INFO[MODES[i]].label + ' mode'; }); paintKeys(); paintBlocks(); updateHud(); kick(); }
+// the library: turn to a book, open it, choose what stands on the board
+async function bookAct(a) {
+  if (a === 'prev') return library.step(-1); if (a === 'next') return library.step(1); if (a === 'cat') { const c = library.cats(); return library.setCat(c[(c.indexOf(library.state.cat) + 1) % c.length]); }
+  if (a === 'dir') { const r = await APP.booksFolder(); if (r?.ok) { await library.reload(); toast(library.state.books.length + ' books', 'On the board.'); } return; }
+  if (a === 'read') { const b = library.current(); if (!b) return; if (!b.here) return toast(b.t, APP ? 'The file isn’t in your books folder any more.' : 'This book is on your laptop. Open it in the Muri app there.'); library.openBook(() => { document.body.classList.add('reading'); reader.open(b); }); }
+}
+async function addBooks(files) { let id = ''; for (const f of files) try { id = await BOOKS.addFile(f); } catch (e) { toast('Not added', e.message); } if (id) { library.state.cat = 'All'; await library.reload(id); toast('On the board', files.length > 1 ? files.length + ' books' : files[0].name); } }
 // the ledger's own paper: one thing you sell, or money that came in
 function ledgerAct(a) {
   if (a === 'prev') return ledger.step(-1); if (a === 'next') return ledger.step(1); const l = LEDGER.read(), it = a === 'new' ? null : ledger.current(), top = (t) => `<header><b>${t}</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header>`, F = (k, t, v, x = '') => `<label>${t}<input id="g-${k}" autocomplete="off" value="${escH(v || '')}" ${x}></label>`;
@@ -753,17 +767,18 @@ function ledgerAct(a) {
 }
 function oneThing() { const was = lsGet('oneThing', ''); const el = $('#writer'); el.innerHTML = `<form><header><b>What’s the one thing?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><label>I want to finish<input id="s-0" autocomplete="off" maxlength="60" value="${escH(was)}"></label><footer>${was ? '<button type="button" class="lnk" data-w="done">It’s done</button>' : ''}<button class="btn pri">Put it on the bench</button></footer></form>`; el.classList.add('on'); setTimeout(() => $('#s-0').select(), 30); const shut = () => { el.classList.remove('on'); updateClock(); }; el.onclick = (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w === 'done') { lsSet('oneThing', ''); toast('Done', was); } if (w || e.target === el) shut(); }; el.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') shut(); }; el.querySelector('form').onsubmit = (e) => { e.preventDefault(); lsSet('oneThing', $('#s-0').value.trim()); shut(); }; }
 function setLook(v) { lsSet('room3d', v === 'lines' ? 'lines' : 'real'); try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } if (v !== 'lines' && appCfg.softGL) return APP.softGL(false); location.reload(); }
+function openBookById(id) { if (view === 'library') { const i = library.state.list.findIndex((b) => b.id === id); if (i >= 0) library.to(i); return; } goTo('library', { book: id }); }
 function leftOff() { if (view !== 'room') goTo('room'); if (pickupOpen()) closePickup(); else openPickup(); }
 initPickup({ toast: appHooks.toast, mat: (id) => rollOut(id), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, note: () => openPalette('note') });
 initPanels({ ...appHooks, mode: () => mode });
 initSettings({ ...appHooks, act, mode: (m) => { if (MODES.includes(m)) switchMode(m); }, desktopFiles: () => desktopFiles() });
 initDesktop({ ...appHooks, mode: () => mode });
-initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, look: (id) => lookThrough(id), thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
+initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, book: (id) => openBookById(id), deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, look: (id) => lookThrough(id), thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
   toBench: async (b) => { await saveBlock(b); closeSheet(true); if (mode !== b.mode) switchMode(b.mode); paintBlocks(); updateClock(); goTo('bench'); toast('On the bench', b.title); }, closed: (c) => { pullCase(null); round = null; if (view === 'place') { if (c.type === 'room') goTo('house'); } } });
 wirePanels(deckFrame);
 let appCfg = {};
 function pullCase(id) { caseObjs.forEach((o) => { const h = o.userData.home; const on = o.userData.thing === id; const x0 = o.position.x, x1 = h.x + (on ? 0.13 : 0), r0 = o.rotation.y, r1 = on ? 0.35 : 0; if (Math.abs(x0 - x1) > 0.001) animate(reduced() ? 1 : 380, (k) => { const e = backOut(k); o.position.x = x0 + (x1 - x0) * e; o.rotation.y = r0 + (r1 - r0) * e; }); }); }
-const BACKTO = { ledger: 'Bench', house: 'Room', room: '', place: 'House', plan: 'Bench', clock: 'Bench', today: 'Bench', flip: 'Back', card: 'Bench', mat: 'Bench', letter: 'Bench', radio: 'Bench', parcel: 'Bench', tag: 'Wall', lava: 'Shelf', kick: 'Shelf' };
+const BACKTO = { library: 'Shelf', ledger: 'Bench', house: 'Room', room: '', place: 'House', plan: 'Bench', clock: 'Bench', today: 'Bench', flip: 'Back', card: 'Bench', mat: 'Bench', letter: 'Bench', radio: 'Bench', parcel: 'Bench', tag: 'Wall', lava: 'Shelf', kick: 'Shelf' };
 function updateHud() {
   const b = $('#back'), to = BACKTO[view] ?? 'Room'; b.style.display = to ? 'flex' : 'none'; b.querySelector('span').textContent = to; document.body.dataset.view = view; document.body.classList.toggle('narrow', narrow());
   $('#modechip').textContent = MODE_INFO[mode].label; $('#modechip').style.background = MODE_INFO[mode].color;
@@ -776,6 +791,7 @@ let report = null, update = null; const dbar = $('#dbar'); const short = (v) => 
 function bar2() {
   const B = (a, l, p) => `<button class="pb${p ? ' pri' : ''}" data-a="${a}">${l}</button>`; let h = '';
   if (view === 'mat' && mats.state.id) h = `<b>${escH(P.room(mats.state.id)?.name || '')}</b>` + (homeOf(mats.state.id) ? B('upto', 'All of ' + escH(P.room(homeOf(mats.state.id)).name), 1) : '') + B('more', 'More') + B('roll', 'Roll it up');
+  if (view === 'library') { const k = library.current(), c = library.cats(); h = (library.state.list.length > 1 ? B('k-prev', '‹') : '') + `<b>${escH(k ? k.t : 'No books yet')}${k?.page > 1 ? ` <small>${k.pages ? 'page ' + k.page + ' of ' + k.pages : 'started'}</small>` : ''}</b>` + (library.state.list.length > 1 ? B('k-next', '›') : '') + (k ? B('k-read', k.page > 1 ? 'Read on' : 'Read', 1) : '') + (c.length > 2 ? B('k-cat', escH(library.state.cat === 'All' ? 'All books' : library.state.cat)) : '') + (APP?.booksFolder ? B('k-dir', BOOKS.folder ? 'Folder' : 'Choose the folder', !k) : `<label class="pb">Add a book<input type="file" accept=".pdf,.epub" hidden></label>`); }
   if (view === 'ledger') { const it = ledger.current(), n = LEDGER.read().items.length; h = it ? (n > 1 ? B('l-prev', '‹') : '') + `<b>${escH(it.n)}</b>` + (n > 1 ? B('l-next', '›') : '') + B('l-edit', 'Write', 1) + B('l-in', 'Money in') + B('l-new', 'Add') : `<b>${escH(LEDGER.read().name)}</b>` + B('l-new', 'Write the first one', 1); }
   if (view === 'flip' && flip.state.on) h = B('f-prev', '‹') + `<b>${escH(flip.current()?.t || '')}</b>` + B('f-next', '›') + B('f-open', 'Open it', 1);
   if (view === 'wall') h = wall.bar(B); if (view === 'today') h = `<b>Today</b>` + B('t-write', todayList().length ? 'Change the list' : 'Write today', 1) + (DAY.first() ? B('t-focus', '50 minutes on the first') : '') + (level() > 1 ? B('t-work', 'All my work') : '');
@@ -785,8 +801,9 @@ function bar2() {
   if (view === 'card' && focus.state.on) h = B('stoptimer', 'Stop the timer');
   dbar.innerHTML = h; dbar.classList.toggle('on', !!h); document.body.classList.toggle('barred', !!h);
 }
+dbar.addEventListener('change', (e) => { if (view === 'library' && e.target.files?.length) addBooks([...e.target.files]); });
 dbar.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return; if (view === 'wall') return wall.act(a); if (a[0] === 'l' && a[1] === '-') return ledgerAct(a.slice(2)); if (a === 'f-prev') return flip.step(-1); if (a === 'f-next') return flip.step(1); if (a === 'f-open') return launch(flip.current().to); if (a === 'upto') return rollOut(homeOf(mats.state.id)); if (a === 't-write') return writeToday(); if (a === 't-work') return work.open(); if (a === 't-focus') { clock.set(50, DAY.first()?.t || 'Focus'); return; } if (a === 'more') return openRoom(mats.state.id); if (a === 'roll') return rollUp(); if (a === 'stoptimer') return clock.stop();
+  const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return; if (view === 'wall') return wall.act(a); if (a[0] === 'l' && a[1] === '-') return ledgerAct(a.slice(2)); if (a[0] === 'k' && a[1] === '-') return bookAct(a.slice(2)); if (a === 'f-prev') return flip.step(-1); if (a === 'f-next') return flip.step(1); if (a === 'f-open') return launch(flip.current().to); if (a === 'upto') return rollOut(homeOf(mats.state.id)); if (a === 't-write') return writeToday(); if (a === 't-work') return work.open(); if (a === 't-focus') { clock.set(50, DAY.first()?.t || 'Focus'); return; } if (a === 'more') return openRoom(mats.state.id); if (a === 'roll') return rollUp(); if (a === 'stoptimer') return clock.stop();
   if (a === 'mute') { const m = !radio.state.m; radio.set({ m }); if (APP?.mute) APP.mute(m); else MU.volume(m ? 0 : radio.state.v); return bar2(); } if (a === 'wifi' || a === 'battery') return APP.panel(a);
   if (a === 'again') { b.textContent = 'Checking…'; await APP.checkup(true); return; } if (a === 'later') { goTo('room'); return toast('Kept for later', 'The parcel stays on the stool.'); } if (a === 'keepnew') { update = await APP.keepNew(); return goTo('room'); }
   if (a === 'install' || a === 'goback') { if (b.dataset.sure !== '1' && a === 'goback') { b.dataset.sure = '1'; b.textContent = 'Tap again to go back'; return; } b.textContent = a === 'install' ? 'Opening…' : 'Going back…'; b.disabled = true; const x = a === 'install' ? await APP.install() : await APP.goBack(); if (!x.ok) { toast('Not changed', x.error); bar2(); } else toast('Muri starts again now', a === 'install' ? 'Your room and notes stay as they are.' : ''); }
@@ -796,6 +813,7 @@ document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('cli
 $('#gear').addEventListener('click', () => openSettings());
 $('#search').addEventListener('click', () => openPalette());
 addEventListener('keydown', (e) => {
+  if (reader.isOpen() && reader.key(e)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openPalette(); }
   if (e.key === 'Escape' && $('#settings.on')) return closeSettings(); if (work.isOpen()) { if (e.key === 'Escape') work.close(); return; }
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -806,8 +824,9 @@ addEventListener('keydown', (e) => {
   if (view === 'wall' && wall.selected()) { const k = { Delete: 'w-down', Backspace: 'w-down', '+': 'w-big', '=': 'w-big', '-': 'w-small', Enter: 'w-done' }[e.key]; if (k) { e.preventDefault(); return wall.act(k); } }
   const c = e.key.toLowerCase(); if (c === 'd' && APP) return toggleDesktop(); if (c === 'l') return leftOff(); if (c === 'a') { e.preventDefault(); return work.open(); } if (c === 'n') { e.preventDefault(); return openPalette('note'); } if (c === 'm') return MU.toggle();
   if (view === 'kick' && e.key === ' ') { e.preventDefault(); return; }
+  if (view === 'library' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return bookAct('read'); }
   if (view === 'flip' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return launch(flip.current().to); }
-  if (e.key.startsWith('Arrow')) { e.preventDefault(); if (['flip', 'ledger'].includes(view) && /Left|Right/.test(e.key)) return (view === 'flip' ? flip : ledger).step(e.key === 'ArrowLeft' ? -1 : 1); if (view === 'place') return neighbour(e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); return { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => zoomStep(1), ArrowDown: () => zoomStep(-1) }[e.key](); }
+  if (e.key.startsWith('Arrow')) { e.preventDefault(); if (['flip', 'ledger', 'library'].includes(view) && /Left|Right/.test(e.key)) return ({ flip, ledger, library })[view].step(e.key === 'ArrowLeft' ? -1 : 1); if (view === 'place') return neighbour(e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); return { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => zoomStep(1), ArrowDown: () => zoomStep(-1) }[e.key](); }
   if (c === 'w' && wins.ready()) return wins.open(); const k = { 1: 'room', 2: 'shelf', 3: 'wall', 4: 'bench', 5: 'board' }[e.key]; if (k) goTo(k);
   const m = { b: 'build', s: 'sell', c: 'create', o: 'ops' }[c]; if (m) switchMode(m);
 });
@@ -829,6 +848,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (z !== hoverZone) { hoverZone = z; canvas.style.cursor = z ? 'pointer' : 'default'; placeOverlay(true); }
     tip.style.opacity = 0; if (!custom.parallax) return;
   } else if (view === 'kick') { canvas.style.cursor = 'pointer'; return; }
+  else if (view === 'library') { let q = pick(e.clientX, e.clientY, library.cards())?.object; while (q && !q.userData.book) q = q.parent; canvas.style.cursor = q ? 'pointer' : 'default'; showTip(q && q !== library.cards()[library.state.at] ? q.userData.book.t : '', e); return; }
   else { const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object); canvas.style.cursor = a ? 'pointer' : 'default'; showTip(a === wins.root ? boxTip() : a ? a.userData.action.title : '', e); }
   kick();
 });
@@ -838,7 +858,7 @@ function tapHouse(c) {
 }
 function newRoom(floor = 'build') { const id = P.newId('r'); P.saveRoom({ id, floor, name: 'New project', state: 'on', next: '', left: '', trail: [], links: [], bp: '', order: Date.now() }); roomsChanged(floor, true); visit(id); setTimeout(() => { const n = $('#r-name'); n?.focus(); n?.select(); }, 60); }
 canvas.addEventListener('pointerdown', (e) => { if (view === 'kick' && !tween) game.hit(aim(e.clientX, e.clientY).ray); });
-let flipped = false; canvas.addEventListener('pointerdown', (e) => { flipped = false; if (view === 'flip' && !tween && !e.button) flip.down(e.clientX); }); canvas.addEventListener('pointermove', (e) => { if (view === 'flip') flip.move(e.clientX); }); const flipUp = () => { if (flip.up()) flipped = true; }; addEventListener('pointerup', flipUp); addEventListener('pointercancel', flipUp);
+let flipped = false; canvas.addEventListener('pointerdown', (e) => { flipped = false; if (view === 'flip' && !tween && !e.button) flip.down(e.clientX); if (view === 'library' && !tween && !e.button) library.down(e.clientX); }); canvas.addEventListener('pointermove', (e) => { if (view === 'flip') flip.move(e.clientX); if (view === 'library') library.move(e.clientX); }); const flipUp = () => { if (flip.up() || library.up()) flipped = true; }; addEventListener('pointerup', flipUp); addEventListener('pointercancel', flipUp);
 // on the aspirations board: drag a picture to move it, tap it to pick it up
 canvas.addEventListener('pointerdown', (e) => { if (view !== 'wall' || tween || e.button) return; if (wall.down(e)) try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* gone */ } });
 canvas.addEventListener('pointermove', (e) => { if (view === 'wall') { if (wall.move(e)) canvas.style.cursor = 'grabbing'; else if (!tween && !PHONE && wall.under(e)) { canvas.style.cursor = 'grab'; showTip('Drag to move, tap to change', e); } } });
@@ -856,12 +876,13 @@ canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
   if (tween || moved || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
   if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
   if (view === 'room') { const o = parcel.object(); if (o && pick(e.clientX, e.clientY, [o])) return goTo('parcel'); const h = pickZone(e.clientX, e.clientY); if (!h) return pickupOpen() ? closePickup() : undefined; if (h.object === ball) return goTo('kick'); return goTo(h.object.userData.zone); }
+  if (view === 'library') { if (flipped) { flipped = false; return; } let q = pick(e.clientX, e.clientY, library.cards())?.object; while (q && !q.userData.book) q = q.parent; const i = library.cards().indexOf(q); if (i < 0) return; return i === library.state.at ? bookAct('read') : library.to(i); }
   if (view === 'flip') { if (flipped) { flipped = false; return; } const q = pick(e.clientX, e.clientY, flip.cards()), i = q?.object.userData.flip; if (i === undefined) return; return i === flip.state.at ? launch(flip.current().to) : flip.to(i); }
   if (view === 'kick') return; if (view === 'wall' && wall.ate()) return; const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object);
   if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData; if (a === wins.root) return wins.open();
   if (u.modeKey) return u.modeKey === mode ? editBox(mode) : switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(u.local ? a.worldToLocal(h.point.clone()) : null); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
   if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
-  if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
+  if (u.library) return goTo('library'); if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
   if (u.level) return start.pick(u.level); if (a === stand && level() === 1) return oneThing();
   if (a === ledger.root) { if (view !== 'ledger') return goTo('ledger'); const w = ledger.tap(h.point); return w ? ledgerAct(w) : undefined; }
   if (a === stand) { if (view !== 'today') return goTo('today'); const w = day.partOf(h.object); if (w === 'date' || !todayList()[w]) return writeToday(); const it = day.tick(w); if (it?.done) { const l = DAY.today().items; toast(l.every((q) => q.done) ? 'All done for today' : 'Done', l.every((q) => q.done) ? 'The bead for today is green.' : it.t); } return bar2(); } if (a === clock.group) return view === 'clock' ? undefined : goTo('clock');
@@ -883,6 +904,7 @@ addEventListener('dragleave', () => document.body.classList.remove('dropping'));
 addEventListener('drop', async (e) => {
   e.preventDefault(); document.body.classList.remove('dropping');
   const all = [...(e.dataTransfer.files || [])]; if (!all.length) return;
+  if (view === 'library') { const l = all.filter((x) => /\.(pdf|epub)$/i.test(x.name)); return l.length ? addBooks(l) : toast('Not added', 'Books are PDF or EPUB files.'); }
   const img = all.find((x) => x.type.startsWith('image/')); const onDrawer = e.target.closest && e.target.closest('#desk');
   if (APP?.houseDrop && sc === 'house') { const c = house.pick(aim(e.clientX, e.clientY).ray); const r = c && P.room(c.id); if (r) { const x = await APP.houseDrop(P.floorOf(r.floor).name, r.name, all.map((f) => APP.pathFor(f)).filter(Boolean)); toast(x.copied ? 'Put in ' + r.name : 'Nothing copied', x.copied ? x.copied + ' item' + (x.copied > 1 ? 's' : '') : x.error || ''); return visit(r.id, { house: 1 }); } }
   if (APP?.houseDrop && sc === 'room' && !onDrawer) { // on an open project, or on its box on the shelf: a copy goes in the project's own folder
@@ -905,7 +927,7 @@ const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbo
 function gesture(dx, dy, pinch) {
   const now = performance.now();
   if (now < G.lock) { G.lock = Math.max(G.lock, now + 220); return; } // let one swipe's momentum die out: one swipe, one jump
-  if (modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
+  if (modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || reader.isOpen() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
   if (pinch) dy *= 5;
   if (Math.abs(dx) >= Math.abs(dy)) G.x += dx; else G.y += dy;
   G.last = now;
@@ -915,7 +937,7 @@ function gesture(dx, dy, pinch) {
 }
 function neighbour(dx, dy) { const c = house.cell(placeId); if (!c) return; const ok = (x) => !['new', 'more'].includes(x.r.special); if (dx) { const row = house.cells.filter((x) => x.floor === c.floor && ok(x)); const n = row[row.indexOf(c) + dx]; if (n && P.room(n.id) && !P.room(n.id).special) return visit(n.id, { house: 1 }); return; } const fl = P.FLOORS.map((f) => f.id); let i = fl.indexOf(c.floor) + dy; while (fl[i]) { const row = house.cells.filter((x) => x.floor === fl[i] && P.room(x.id) && !P.room(x.id).special); if (row.length) return visit(row.sort((a, b) => Math.abs(a.x0 - c.x0) - Math.abs(b.x0 - c.x0))[0].id, { house: 1 }); i += dy; } }
 function step(dir) {
-  if (view === 'flip' || view === 'ledger') { (view === 'flip' ? flip : ledger).step(dir); G.lock = performance.now() + 420; return; }
+  if (['flip', 'ledger', 'library'].includes(view)) { ({ flip, ledger, library })[view].step(dir); G.lock = performance.now() + (view === 'library' ? 140 : 420); return; }
   let to = null; if (view === 'place') { neighbour(dir, 0); to = 1; } else if (view !== 'house') { to = view === 'room' ? (dir > 0 ? 'board' : 'shelf') : ZONES[ZONES.indexOf(PARENT[view] || view) + dir]; if (to) goTo(to); }
   G.lock = performance.now() + (to ? 450 : 300);
 }
@@ -930,7 +952,7 @@ const centroid = () => { let x = 0, y = 0; touch.forEach((p) => { x += p.x; y +=
 canvas.addEventListener('pointerdown', (e) => { moved = false; downAt = { x: e.clientX, y: e.clientY }; if (e.pointerType !== 'touch') return; touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); tPrev = centroid(); tDist = spread(); });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch' || !touch.has(e.pointerId)) return; if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 12) moved = true; if (view === 'kick') return;
-  touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); const c = centroid(); if (dialing || wall.dragging() || view === 'flip') { tPrev = c; return; }
+  touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); const c = centroid(); if (dialing || wall.dragging() || view === 'flip' || view === 'library') { tPrev = c; return; }
   if (touch.size === 2) { const d = spread(); if (tDist) gesture(0, (tDist - d) * 1.3, false); tDist = d; } else if (tPrev) gesture(-(c.x - tPrev.x) * 1.8, (view === 'house' ? -1 : 1) * -(c.y - tPrev.y) * 1.3, false);
   tPrev = c;
 });
@@ -980,7 +1002,7 @@ function frame(now) {
   if (frames === 1) { document.body.classList.add('ready'); requestAnimationFrame(() => (window.muriIntro ? window.muriIntro.ready() : document.body.classList.add('opened'))); }
 }
 function onResize() {
-  [camera, house.camera].forEach((c) => { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); document.body.classList.toggle('narrow', narrow());
+  [camera, house.camera, library.camera].forEach((c) => { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); document.body.classList.toggle('narrow', narrow());
   if (started) { if (houseUp) house.layout(); snap(goal(view)); updateHud(); } kick();
 }
 addEventListener('resize', onResize);
@@ -1015,12 +1037,12 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
 if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__house = { library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };
 window.muriHealth = Object.assign(() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return { frames, view, looks: perf.runs, lines: LINES, gpu: x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '', size: [innerWidth, innerHeight, devicePixelRatio], lost: gl.isContextLost(), windows: wins.list().length }; }, {
-  steps: () => ['room', 'bench', 'today', 'wall', 'shelf', 'board', 'mat', 'letter', 'radio', 'focus', 'card', 'tag', 'speed'],
+  steps: () => ['room', 'bench', 'today', 'ledger', 'library', 'wall', 'shelf', 'board', 'mat', 'letter', 'radio', 'focus', 'card', 'tag', 'speed'],
   async run(s) {
     const n = frames; if (s === 'mat') await rollOut(mats.ids()[0]); else if (s === 'letter') { rollUp(); await settle(100); if (!store.items.length) return 'nothing in the inbox'; letters.read(); } else if (s === 'focus') { clock.set(25, 'Check-up'); goTo('card'); await settle(200); } else if (s === 'card') { clock.stop(); await settle(200); goTo('card'); }
     else if (s === view) kick(); else if (s === 'speed') { const px = new Uint8Array(4), gl = renderer.getContext(); goTo('room'); await settle(100); const t = performance.now(); renderer.info.autoReset = false; for (let i = 0; i < 20; i++) { renderer.info.reset(); renderNow(); } renderer.info.autoReset = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Math.round((performance.now() - t) / 2) / 10 + ' ms a frame, ' + renderer.info.render.calls + ' draws'; } else goTo(s);

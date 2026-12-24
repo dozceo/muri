@@ -21,7 +21,7 @@ function show() { el().classList.add('on'); document.body.classList.add('sheeted
 export function refresh() { if (cur && !el().contains(document.activeElement)) render(); }
 
 // one tap opens everything a project needs: its folder in your editor, a terminal, the site, its pages
-const TOOLS = [['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['code', 'VS Code'], ['dev', 'Start the site'], ['term', 'Terminal'], ['folder', 'Folder']]; const toolName = (k) => (TOOLS.find((t) => t[0] === k) || [k, k])[1]; const web = (t) => /^https?:\/\//i.test(t || ''), inside = (t) => /^(plan|deck|view|board|room):/.test(t || '');
+const TOOLS = [['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['code', 'VS Code'], ['dev', 'Start the site'], ['term', 'Terminal'], ['folder', 'Folder']]; const toolName = (k) => (TOOLS.find((t) => t[0] === k) || [k, k])[1]; const web = (t) => /^https?:\/\//i.test(t || ''), inside = (t) => /^(plan|deck|view|board|room|book):/.test(t || '');
 export async function startProject(id) {
   const r = P.room(id); if (!r) return; const jobs = []; if (APP?.openWith && r.dir) TOOLS.filter(([k]) => (r.kit || []).includes(k)).forEach(([k, l]) => jobs.push([l, () => APP.openWith(k, r.dir)])); (r.links || []).forEach((l) => { if (APP || web(l.target)) jobs.push([l.label, () => openTarget(l.target), /^https?:\/\/localhost/i.test(l.target)]); });
   P.step(r.id, r.next ? 'Picked it up: ' + r.next : 'Picked it up', { state: 'on' }); H.changed(r.floor, true);
@@ -65,7 +65,7 @@ function save() { // typed text is kept when you leave the field or the sheet
 const brief = (r) => `I'm walking back into my project "${r.name}" (${P.floorOf(r.floor).name}).\nWhere I stopped: ${r.left || 'no note'}\nNext step I wrote: ${r.next || 'none'}\nRecent trail:\n${(r.trail || []).slice(0, 6).map((t) => '- ' + new Date(t.t).toDateString() + ': ' + t.txt).join('\n') || '- nothing logged'}\nLinks: ${(r.links || []).map((l) => l.label + ' ' + l.target).join(', ') || 'none'}\n\nGive me the first three concrete actions for the next 30 minutes, then one question I should answer before going further. Short, plain text.`;
 async function loadFiles() { if (!APP?.houseList || cur?.type !== 'room') return; const id = cur.id, r = P.room(id); const x = await APP.houseList(P.floorOf(r.floor).name, r.name).catch(() => null); if (cur?.id !== id) return; files = x?.ok ? { list: x.files } : { missing: 1 }; refresh(); }
 export async function launch(target) {
-  const [k, ...rest] = String(target || '').split(':'); const v = rest.join(':'); if (k === 'plan') return H.plan(v); if (k === 'deck') return H.deck(v); if (k === 'view') return H.go(v); if (k === 'board') return H.board(v); if (k === 'room') return H.visit(v); const r = await openTarget(target); if (!r.ok) H.toast('Not opened', r.msg);
+  const [k, ...rest] = String(target || '').split(':'); const v = rest.join(':'); if (k === 'plan') return H.plan(v); if (k === 'deck') return H.deck(v); if (k === 'view') return H.go(v); if (k === 'board') return H.board(v); if (k === 'room') return H.visit(v); if (k === 'book') return H.book(v); const r = await openTarget(target); if (!r.ok) H.toast('Not opened', r.msg);
 }
 async function act(b) {
   const a = b.dataset.a; if (a === 'close') return closeSheet(); if (cur.type === 'thing') return actThing(b); const r = P.room(cur.id);
