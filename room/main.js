@@ -48,6 +48,7 @@ import * as ADAPT from './adapt.js';
 import * as BOOKS from './books.js';
 import { createLibrary } from './library.js';
 import { createReader } from './reader.js';
+import { createPet } from './pet.js';
 import { workBrief } from './brief.js';
 import * as DAY from './day.js';
 import { createStart, level, chosen, LEVELS } from './start.js';
@@ -295,8 +296,20 @@ put(clock.group, BX - 0.98, Y, BZ - 0.325, 0, 0.1); clock.group.scale.setScalar(
 function task() { const r = P.room(focusOn), b = blocksFor(mode).filter((x) => x.state !== 'done').sort((p, q) => (q.state === 'needs_you') - (p.state === 'needs_you'))[0]; if (r) return { title: r.next || r.left || r.name, of: r.next || r.left ? r.name : '', color: P.floorOf(r.floor).color, steps: TH.forRoom(r.id).slice(0, 3).map((x) => x.text) }; if (level() < 3) { const w = onTheBench(); return { title: w.now, of: w.of, color: '#1a8f7d', steps: [] }; } const l = clock.label(); if (l && l !== 'Focus') return { title: l, of: '', color: '#2450cf', steps: [] }; const f = DAY.first(); if (f) { const q = f.from && P.room(f.from); return { title: f.t, of: q?.name || '', color: q ? P.floorOf(q.floor).color : '#1a8f7d', steps: [] }; } return b ? { title: b.next_action || b.title, of: b.next_action ? b.title : '', color: MODE_INFO[mode].color, steps: [] } : { title: 'One thing', of: '', color: '#1a8f7d', steps: [] }; }
 // with less on your plate the board shows one thing: what you wrote, or the next step of the project you touched last
 function onTheBench() { if (level() === 1) return { now: lsGet('oneThing', '') || 'Tap to write your one thing', next: '', of: '' }; const r = P.works().filter((x) => x.state !== 'done' && x.next).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)); return { now: r[0]?.next || 'Pull a drawer and write the next step', next: r[1]?.next || '', of: r[0]?.name || '' }; }
-let focusWas = false; function syncFocus() { const on = clock.running() && lsGet('focusDark', true); if (on === focusWas) return; focusWas = on; if (!on) focusOn = ''; focus.set(on, on ? task() : null); if (started) { closing.check(); } if (on && started && !mats.state.id && ['room', 'bench'].includes(view) && !plan.state.open) goTo('card'); if (!on && view === 'card' && !closing.mode()) goTo('bench'); }
-function updateClock() { day.paint(todayList()); }
+let focusWas = false; function syncFocus() { const on = clock.running() && lsGet('focusDark', true); if (on === focusWas) return; focusWas = on; if (!on) focusOn = ''; focus.set(on, on ? task() : null); if (started) { closing.check(); setTimeout(() => pet.check(''), 60); } if (on && started && !mats.state.id && ['room', 'bench'].includes(view) && !plan.state.open) goTo('card'); if (!on && view === 'card' && !closing.mode()) goTo('bench'); }
+// ---- a companion behind the inbox (pet.js)
+const dayDone = () => { const l = todayList(); return l.length > 0 && l.every((q) => q.done); }, lettersNow = () => store.items.filter((i) => i.sug || i.source === 'muri' || i.source === 'tool').length;
+const pet = createPet({ bench, M, at: { x: BX - 0.56, y: Y, z: BZ - 0.29, ry: 0.12 }, action, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { shown: () => { if (started) { computeZoneBoxes(); pet.check(''); } }, letters: lettersNow, done: dayDone, sleepy: () => clock.running() || new Date().getHours() < 5, say: petSays } });
+function petSays() { // the one thing worth telling now
+  const n = lettersNow(), w = store.items.filter((i) => i.kind === 'reply').length, f = DAY.first(), ex = P.works().find((r) => r.mat?.kind === 'study' && r.mat.exam?.d && SAY.daysTo(r.mat.exam.d) >= 0 && SAY.daysTo(r.mat.exam.d) <= 14);
+  if (clock.running()) return { t: 'Shh. ' + mmss(clock.left()) + ' left.' }; if (n && level() > 1) return { t: n === 1 ? 'There’s a letter for you.' : `There are ${n} letters for you.`, s: 'Tap to read', act: ['go', 'inbox'] }; if (dayDone()) return { t: 'All done for today. Well done.' };
+  if (ex) { const d = SAY.daysTo(ex.mat.exam.d), t = ex.mat.exam.t || 'the exam'; return { t: d === 0 ? `${t} is today. You’ve got this.` : d === 1 ? `${t} is tomorrow.` : `${d} days to ${t}.`, s: 'Tap for your subjects', act: ['mat', ex.id] }; }
+  if (w && level() > 1) return { t: `${w} ${w === 1 ? 'person waits' : 'people wait'} for a reply.`, s: 'Tap to answer', act: ['go', 'inbox'] }; return f ? { t: 'First: ' + f.t, s: 'Tap for 50 minutes on it', act: ['timer', 50] } : { t: 'What are we doing today?', s: 'Tap to write it', act: ['go', 'today'] };
+}
+let sayT = 0; const sayEl = $('#say'); function hush() { sayEl.classList.remove('on'); clearTimeout(sayT); }
+function speak(w) { if (!w) return; sayEl.innerHTML = escH(w.t) + (w.s ? `<small>${escH(w.s)}</small>` : ''); sayEl.onclick = () => { hush(); if (w.act) act(w.act); }; sayEl.classList.add('on'); placeSay(); clearTimeout(sayT); sayT = setTimeout(hush, 6500); }
+function placeSay() { if (!sayEl.classList.contains('on')) return; const p = project(pet.over()), r = sayEl.offsetWidth / 2; sayEl.style.transform = `translate(${Math.max(8, Math.min(innerWidth - r * 2 - 8, p.x - r))}px, ${Math.max(8, p.y - sayEl.offsetHeight - 6)}px)`; }
+function updateClock() { day.paint(todayList()); pet.check(new Date().toDateString()); }
 // ---- the sales ledger (ledger.js), pencils, mug
 const ledger = createLedger({ bench, M, BX, BZ, Y, action, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { clear: (on) => clear('ledger', on), changed: () => started && bar2() } });
 const cup = new THREE.Group(); put(cup, BX + 0.5, Y, BZ + 0.26); bench.add(cup);
@@ -584,7 +597,7 @@ function goTo(name, o = {}) {
   if (name === 'inbox') return goInbox(); if (!known(name) && name !== 'place') return; if (name === view && name !== 'place' && !o.force && started) return;
   const from = view, toHouse = name === 'house' || name === 'place'; if (name !== 'room') closePickup(); if (from === 'wall' && name !== 'wall') wall.leave(); if (from === 'flip' && name !== 'flip') flip.close(); if (from === 'ledger' && name !== 'ledger') ledger.close(); if (name === 'ledger') { if (mats.state.id) rollUp(); ledger.open(); }
   if (from === 'kick' && name !== 'kick') game.stop(); if (from === 'plan' && name !== 'plan' && plan.state.open) plan.close(true); if (from === 'letter' && name !== 'letter') letters.close(); if (!toHouse && sheetOpen() && name !== 'shelf') closeSheet(true); if (name === 'house' && sheetOpen()) closeSheet(true);
-  if (toHouse) buildHouse(); view = name; if (!toHouse) house.liftTo('studio'); if (!PASSING.includes(name)) lsSet('view', name); hoverZone = null; tip.style.opacity = 0;
+  if (toHouse) buildHouse(); view = name; if (!toHouse) house.liftTo('studio'); if (!PASSING.includes(name)) lsSet('view', name); hoverZone = null; tip.style.opacity = 0; hush();
   try { history.replaceState(null, '', '#' + (name === 'place' ? 'house' : name)); } catch (e) { /* sandboxed */ }
   updateHud(); const quick = o.jump;
   if (name === 'library') { if (sc === 'house') { setScene('room'); snap(goal('shelf')); } renderNow(); library.enter(canvas, o.book); const land = () => { setScene('library'); const g = library.goal(); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.03, 0.2)), at: g.at, fov: g.fov }); fly(g, 800); }; return quick ? (setScene('library'), snap(goal(name))) : crossfade(land); }
@@ -623,7 +636,7 @@ function placeOverlay(settled) {
     hoverEl.textContent = ZONE_NAME[z]; hoverEl.style.transform = `translate(${(x0 + x1) / 2}px, ${y0 - 4}px) translate(-50%, -100%)`;
   }
   hoverEl.style.opacity = show && hoverZone ? 1 : 0;
-  placeBoard(settled); plan.place();
+  placeBoard(settled); plan.place(); placeSay();
 }
 
 /* ---------------- whiteboard: your board, or a deck played on it ---------------- */
@@ -667,7 +680,7 @@ function deliver(to) {
   });
 }
 // the bench clears itself for a blueprint, a mat, or one card: things shrink into the wood one after another, and come back after
-const bigBox = [wins.root], paperwork = [...blockObjs, ...keyObjs, ledger.root, cup, mug, stand]; const CLEARS = { ledger: [tray, ...paperwork.filter((o) => o !== ledger.root)], mat: [tray, ...paperwork], focus: paperwork, card: paperwork, plan: [...bigBox, clock.group, tray, ...paperwork.slice(0, -1), radio.group, focus.lamp, mats.group] }; CLEARS.start = [...bigBox, tray, ...paperwork, radio.group, mats.cabinet, ...mats.fronts, crate]; const clears = {}, gone = new Set(), full = new Map(); const clutter = [...new Set(Object.values(CLEARS).flat())];
+const bigBox = [wins.root], paperwork = [...blockObjs, ...keyObjs, ledger.root, cup, mug, stand]; const CLEARS = { ledger: [tray, ...paperwork.filter((o) => o !== ledger.root)], mat: [tray, ...paperwork], focus: paperwork, card: paperwork, plan: [...bigBox, pet.group, clock.group, tray, ...paperwork.slice(0, -1), radio.group, focus.lamp, mats.group] }; CLEARS.start = [...bigBox, pet.group, tray, ...paperwork, radio.group, mats.cabinet, ...mats.fronts, crate]; const clears = {}, gone = new Set(), full = new Map(); const clutter = [...new Set(Object.values(CLEARS).flat())];
 function clear(why, on) {
   clears[why] = on; if (why === 'plan' && started) setTimeout(() => closing.check(), 40); const want = new Set(Object.keys(clears).filter((k) => clears[k]).flatMap((k) => CLEARS[k])); let i = 0; clutter.forEach((o) => {
     const off = want.has(o); if (off === gone.has(o)) return; if (!full.has(o)) full.set(o, o.scale.x); if (off) gone.add(o); else gone.delete(o); const s = full.get(o); animate(reduced() ? 1 : off ? 240 : 420, (k) => { const e = off ? 1 - k * k : backOut(k); o.scale.setScalar(Math.max(0.0001, e * s)); o.visible = e > 0.01; }, reduced() ? 0 : i++ * 22 + (off ? 0 : 60), () => { const h = gone.has(o); o.scale.setScalar(h ? 0.0001 : s); o.visible = !h; });
@@ -708,7 +721,7 @@ mbar.addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) M
 /* ---------------- data ---------------- */
 async function refresh(force) {
   if (force || store.live || !store.items.length || APP) await loadAll();
-  paintBlocks(); updateTray(); updateRack(); updateClock(); updateHud(); renderer.shadowMap.needsUpdate = true; countMail();
+  paintBlocks(); updateTray(); updateRack(); updateClock(); updateHud();  renderer.shadowMap.needsUpdate = true; countMail();
   if (document.querySelector('#inbox.on')) renderInbox();
   kick();
 }
@@ -724,7 +737,7 @@ const appHooks = {
   toast: (t, s) => toast(t, s), refresh: (f) => refresh(f), blocks: (m) => blocksFor(m), pickSlot: (it) => pickSlot(it),
   blockChanged: () => { paintBlocks(); updateClock(); shadowsDirty(); }, blocksChanged: () => { paintBlocks(); updateClock(); kick(); }, blueprintsChanged: () => { updateRack(); plan.repaint(); shadowsDirty(); },
   customChanged: () => { custom = getCustom(); applyMurals(); rug.visible = custom.rug !== false; if (houseUp) house.rebuild(); kick(); }, perfChanged: () => applyPerf(), lightChanged: () => tickLight(true), dayChanged: () => { closing.check(); syncFocus(); }, roomLook: () => (LINES ? 'lines' : 'real'), level, levelChanged: () => setLevel(), flowChanged: (look) => (look ? plan.look() : plan.reload()),
-  paper: (h, ok, w) => paper(h, ok, w), adaptNow: () => adaptTick(true), suggest: (id, a) => suggest(id, a), briefNow: (n) => briefNow(n), drawers: () => mats.ids(), drawersChanged: () => { mats.refresh(); updateProjects(); updateClock(); shadowsDirty(); }, modesChanged: () => modesChanged(), openSettings: (t) => openSettings(t), closePanels: () => closeAll(), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, newProject: () => newRoom(), unroll: (id) => unrollPlan(id), playDeck: (id) => setDeck(true, id), myBoard: () => setDeck(false), openBoard: (id) => wboard.open(id), stick: (t) => wboard.addNote(t), openThing: (id) => openThing(id),
+  paper: (h, ok, w) => paper(h, ok, w), adaptNow: () => adaptTick(true), suggest: (id, a) => suggest(id, a), briefNow: (n) => briefNow(n), drawers: () => mats.ids(), drawersChanged: () => { mats.refresh(); updateProjects(); updateClock(); shadowsDirty(); }, petChanged: (on) => (on === undefined ? pet.reload() : pet.show(on)), modesChanged: () => modesChanged(), openSettings: (t) => openSettings(t), closePanels: () => closeAll(), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, newProject: () => newRoom(), unroll: (id) => unrollPlan(id), playDeck: (id) => setDeck(true, id), myBoard: () => setDeck(false), openBoard: (id) => wboard.open(id), stick: (t) => wboard.addNote(t), openThing: (id) => openThing(id),
   openBlockOf: (m, slot) => { if (m !== mode) switchMode(m); goTo('bench'); setTimeout(() => openBlock(blocksFor(m).find((b) => b.slot === slot), { x: innerWidth / 2, y: innerHeight / 2 }), sc === 'house' ? 2600 : 1400); },
   openBlueprint: (p) => unrollPlan(p.id), appCfg: () => appCfg, setAppCfg: async (patch) => { if (APP) appCfg = await APP.setConfig(patch); return appCfg; },
   refreshAppCfg: async () => { if (APP) { try { appCfg = await APP.getConfig(); } catch (e) { /* app busy */ } } return appCfg; },
@@ -881,7 +894,7 @@ canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
   if (view === 'kick') return; if (view === 'wall' && wall.ate()) return; const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object);
   if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData; if (a === wins.root) return wins.open();
   if (u.modeKey) return u.modeKey === mode ? editBox(mode) : switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(u.local ? a.worldToLocal(h.point.clone()) : null); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
-  if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
+  if (a === pet.group) return speak(pet.tap()); if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
   if (u.library) return goTo('library'); if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
   if (u.level) return start.pick(u.level); if (a === stand && level() === 1) return oneThing();
   if (a === ledger.root) { if (view !== 'ledger') return goTo('ledger'); const w = ledger.tap(h.point); return w ? ledgerAct(w) : undefined; }
@@ -991,6 +1004,7 @@ function frame(now) {
   if (sc === 'house') { if (house.update(now)) { dirty = true; if (house.lifting) moving = true; } if (house.shadow) { house.shadow = false; renderer.shadowMap.needsUpdate = true; } }
   else {
     if (Math.abs(amb - ambGoal) > 0.004) { lightRoom(amb + (ambGoal - amb) * 0.07); dirty = true; }
+    if (pet.frame(now, ['bench', 'letter', 'today', 'room', 'clock'].includes(view) && !document.hidden && !SHOT, power.battery || view === 'room')) { dirty = true; if (!power.battery) renderer.shadowMap.needsUpdate = true; }
     if (game.update(dt)) { dirty = true; moving = true; renderer.shadowMap.needsUpdate = true; }
     // the lamp moves only where you can see it, at half the frame rate unless music is on
     if (!SHOT && ['lava', 'shelf', 'room'].includes(view) && (MU.music.on || view === 'lava') && now - lavaT > (MU.music.on ? 15 : 32)) { const lv = MU.levels(); lava.update(Math.min(0.06, (now - lavaT) / 1000), lv, 1 - amb); lavaT = now; cones.forEach((c) => { c.scale.set(1 + lv.bass * 0.18, 1 + lv.bass * 2.4, 1 + lv.bass * 0.18); }); dirty = true; if (MU.music.on) moving = true; }
@@ -1037,7 +1051,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
 if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__house = { pet, petSays, library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };
