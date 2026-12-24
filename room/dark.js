@@ -29,7 +29,7 @@ function turn(s, use) {
 const split = (s, by) => { const o = []; let d = 0, q = '', i0 = 0; for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === q && s[i - 1] !== '\\') q = ''; } else if (c === '"' || c === "'") q = c; else if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; else if (c === by && !d) { o.push(s.slice(i0, i)); i0 = i + 1; } } o.push(s.slice(i0)); return o.map((x) => x.trim()).filter(Boolean); };
 const all = (v, use) => v.replace(COLOUR, (c) => turn(c, use));
 const PROPS = /^(background(-color|-image)?|color|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|fill|stroke|caret-color|box-shadow|text-shadow|--ink2?|--glass|--edge)$/;
-const KEEP = /#blueprint|#planbar|#flowframe|\.pbar \.pri|\.pb\.pri|\.needle|#loading|#fade|\.textLayer|body\.nite|figure|\.swatch|\.leaf/;
+const KEEP = /#blueprint|#planbar|#flowframe|\.pbar \.pri|\.pb\.pri|\.needle|#loading|#fade|\.textLayer|body\.nite|figure|\.swatch|\.leaf|\.bk\b/;
 function twin(sel, css) {
   if (KEEP.test(sel)) return ''; const list = split(css, ';').map((d) => { const i = d.indexOf(':'); return [d.slice(0, i).trim(), d.slice(i + 1).trim()]; }).filter(([p]) => PROPS.test(p)); if (!list.length) return '';
   const pri = /\.pri\b/.test(sel), get = (n) => list.find(([p]) => p === n)?.[1] || '', bg = get('background-color') || get('background'), g = (bg.match(COLOUR) || [])[0], gi = g && rgba(g), vivid = gi && gi[3] > 0.6 && info(gi).s > 0.34 && info(gi).l > 0.5, o = [];
@@ -50,6 +50,7 @@ body.dark #hover,body.dark #tip,body.dark #toast{background:rgba(48,58,68,.96);c
 body.dark #inbox,body.dark #block,body.dark #slot,body.dark #aideck{background:rgba(24,30,36,.94)}
 body.dark #reader .rs canvas,body.dark #reader .rs iframe{filter:invert(.9) hue-rotate(180deg)}
 body.dark #film{background:#0e1114}body.dark #deckframe{filter:invert(.9) hue-rotate(180deg)}body.dark #wboard{background:#22282d}
+body.dark .bk{box-shadow:0 34px 70px rgba(0,0,0,.7),0 0 0 9px #3d2a1c}body.dark .bk.ep,body.dark .bk .pg,body.dark .pg.no{background:#211e1a}
 body.dark ::placeholder{color:#93a0ab}body.dark :is(input,select,textarea){color-scheme:dark}body.dark option{background:#252d35;color:#f0f3f5}
 `;
 function apply() {
