@@ -1,6 +1,6 @@
 // One settings centre for the whole room, plus the search launcher (Ctrl+K).
 import { store, MODES, MODE_INFO, blocksFor, saveBlock, saveBlueprint, cfg, saveCfg, DEFAULT_API, isConfigured, getCustom, saveCustom, CUSTOM_DEFAULT,
-  saveMode, getApps, saveApps, APPS_DEFAULT, getShelf, saveShelf, getPerf, savePerf, PERF_PRESETS, exportAll, importAll, resetAll, APP, openTarget, lsGet, lsSet, SOURCES } from './data.js';
+  saveMode, getApps, saveApps, APPS_DEFAULT, getShelf, saveShelf, getPerf, savePerf, PERF_PRESETS, exportAll, importAll, resetAll, APP, openTarget, lsGet, lsSet, saveFile, SOURCES } from './data.js';
 import { BUILT, savedDecks, removeDeck, setOf } from './decks.js';
 import * as kv from './kv.js';
 import * as P from './places.js';
@@ -9,6 +9,7 @@ import { ask, kind, claudeUrl } from './brain.js';
 import { createPalette } from './palette.js';
 import { mic } from './voice.js';
 import { houseTools, houseBrief } from './sheet.js';
+import { workBrief } from './brief.js';
 import { boards } from './board.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -16,7 +17,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let H = {};
 export function initSettings(hooks) { H = hooks; wire(); }
 
-const TABS = [['look', 'Look'], ['sync', 'Sync'], ['drawers', 'Drawers'], ['bench', 'The four boxes'], ['blueprints', 'Blueprints'], ['apps', 'Apps'], ['shelf', 'Shelf'], ['inbox', 'Inbox'], ['board', 'Whiteboard'], ['perf', 'Performance'], ['app', 'Windows app'], ['backup', 'Backup']];
+const TABS = [['look', 'Look'], ['sync', 'Sync'], ['drawers', 'Drawers'], ['bench', 'The four boxes'], ['blueprints', 'Blueprints'], ['apps', 'Apps'], ['shelf', 'Shelf'], ['inbox', 'Inbox'], ['tools', 'AI tools'], ['board', 'Whiteboard'], ['perf', 'Performance'], ['app', 'Windows app'], ['backup', 'Backup']];
 let tab = 'look', benchMode = 'build';
 export function openSettings(t) { if (t) tab = t; H.closePanels?.(); $('#settings').classList.add('on'); render(); if (APP && H.refreshAppCfg) H.refreshAppCfg().then(() => { if ($('#settings.on') && (tab === 'app' || tab === 'inbox')) render(); }); }
 export function closeSettings() { $('#settings').classList.remove('on'); }
@@ -114,6 +115,12 @@ x-bench-key: &lt;BENCH_INGEST_KEY&gt;
       <p class="dim">While the camera moves, contact shadows and glow pause, then one sharp frame is drawn when it stops.</p></div>
       <div class="acts"><button class="btn pri" data-act="save-perf">Apply</button></div>`;
   },
+  tools() { // one brief for every AI tool
+    const a = H.appCfg?.() || {}, n = P.works().filter((r) => r.state !== 'done' && r.floor !== 'archive').length;
+    return `<h2>AI tools</h2><p class="dim">One brief of all your work, so you never explain it again. It holds what, why, what’s next and where the files are, for ${n} projects. No messages, no keys.</p>
+      ${APP?.brief ? `<div class="grp"><h3>A file they can all read</h3><p class="dim">${a.briefDir ? `Muri keeps <b>WORK.md</b> up to date in <b>${esc(a.briefDir)}</b>. Point Claude, Cursor or any other tool at that folder.` : 'Choose a folder, and Muri keeps <b>WORK.md</b> up to date in it.'}</p><p class="dim">When a tool finishes something it adds a line to <b>WORK-UPDATES.md</b>. That line comes to your inbox as a letter, and nothing changes until you say yes.</p><div class="acts"><button class="btn pri" data-act="brief-dir">${a.briefDir ? 'Another folder' : 'Choose the folder'}</button>${a.briefDir ? '<button class="btn" data-act="brief-off">Stop</button>' : ''}</div></div>` : ''}
+      <div class="grp"><h3>For a chat</h3><p class="dim">Paste it at the start of a new chat.</p><div class="acts"><button class="btn${APP?.brief ? '' : ' pri'}" data-act="brief-copy">Copy the brief</button><button class="btn" data-act="brief-save">Save as a file</button></div></div>`;
+  },
   app() {
     if (!APP) return `<h2>Desktop app</h2><p class="dim">You're viewing the room in a browser. The Muri app for Windows makes the room your real desktop, with no Lively: it sits where your desktop icons were, shows your Desktop files, opens your real apps and folders, adds new downloads to the tray and starts with Windows.</p>
       <div class="grp"><h3>Install</h3><ol class="dim"><li>Open the <code>muri</code> folder.</li><li>Double-click <b>START-ROOM.bat</b>. The first run installs it (about 2 minutes).</li><li>Press <b>Ctrl+Alt+Space</b> any time to bring the room forward.</li></ol></div>`;
@@ -150,6 +157,9 @@ async function act(t) {
         rug: c('c-rug'), labels: c('c-labels'), parallax: c('c-parallax') };
       if (a === 'save-look') { lsSet('closeAt', v('c-close')); lsSet('focusDark', c('c-dark')); lsSet('level', Number(v('c-level'))); H.levelChanged(); H.dayChanged(); if (v('c-room') !== H.roomLook()) { saveCustom(n); return H.act(['look', v('c-room')]); } lsSet('light', v('c-light')); lsSet('intro', v('c-intro')); lsSet('leftCard', c('c-left')); } saveCustom(n); H.customChanged(); H.lightChanged(); render(); return done('Look updated');
     }
+    if (a === 'brief-copy') { try { await navigator.clipboard.writeText(workBrief()); return done('Copied', 'Paste it into any AI chat.'); } catch (e) { return done('Couldn’t copy', 'Save it as a file instead.'); } }
+    if (a === 'brief-save') { await saveFile('WORK.md', workBrief(), 'text/markdown'); return; }
+    if (a === 'brief-dir' || a === 'brief-off') { const r = await APP.briefFolder(a === 'brief-off'); if (!r.ok) return r.error ? done('Not changed', r.error) : undefined; await H.refreshAppCfg(); H.briefNow?.(true); return render(); }
     if (a === 'save-drawers') { const n = Number(v('dr-n')), was = lsGet('drawerCount', 3), ids = [...new Set([0, 1, 2, 3].map((i) => v('dr-' + i)).filter(Boolean))].slice(0, n); lsSet('drawerCount', n); lsSet('drawers', ids); lsSet('drawersPinned', c('dr-pin')); if (n !== was) return H.act(['again']); H.drawersChanged(); return done('Drawers saved'); }
     if (a === 'save-bench') {
       saveMode(benchMode, { label: v('bm-label').trim(), sub: v('bm-sub').trim() }); H.modesChanged();

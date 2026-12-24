@@ -43,6 +43,8 @@ import { createLedger } from './ledger.js';
 import * as LEDGER from './ledger.js';
 import * as SAY from './saying.js';
 import { createWork } from './work.js';
+import * as SUG from './suggest.js';
+import { workBrief } from './brief.js';
 import * as DAY from './day.js';
 import { createStart, level, chosen, LEVELS } from './start.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -250,7 +252,7 @@ for (const sx of [-1, 1]) add(bench, put(box(0.04, 0.05, BD - 0.18, M.steel, 0.0
 for (let i = 0; i < 7; i++) add(bench, put(box(0.27, 0.025, BD - 0.22, M.oakZ, 0.004), BX - 1.0 + i * 0.335, 0.235, BZ));
 const Y = BTOP + 0.001;
 // ---- the inbox: letters in three piles (letters.js)
-const letters = createLetters({ bench, camera, M, BX, BZ, Y, action, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { toast: (a, b) => toast(a, b), mode: () => mode, view: () => goTo('letter'), back: () => goTo('bench'), all: () => { goTo('bench'); setTimeout(openInbox, 300); }, changed: () => { countMail(); updateClock(); focus.recount(); }, zoned: (g) => zone('bench', g) } });
+const letters = createLetters({ bench, camera, M, BX, BZ, Y, action, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { suggest: (id, a) => suggest(id, a), toast: (a, b) => toast(a, b), mode: () => mode, view: () => goTo('letter'), back: () => goTo('bench'), all: () => { goTo('bench'); setTimeout(openInbox, 300); }, changed: () => { countMail(); updateClock(); focus.recount(); }, zoned: (g) => zone('bench', g) } });
 const tray = letters.tray, piles = letters.piles; const updateTray = () => letters.update(mode);
 // ---- three project blocks for the current mode
 const slotPos = [0, 1, 2].map((i) => new THREE.Vector3(BX - 0.1 + i * 0.255, Y, BZ + 0.08));
@@ -704,7 +706,7 @@ async function refresh(force) {
 }
 let mailWas = -1; function countMail() { const n = store.items.filter((i) => i.kind !== 'read').length; document.querySelectorAll('.inboxCount').forEach((e) => { e.textContent = n || ''; e.style.display = n ? 'grid' : 'none'; }); const l = P.leftOff().length; document.querySelectorAll('.leftCount').forEach((e) => { e.textContent = l || ''; e.style.display = l ? 'grid' : 'none'; }); if (mailCount() !== mailWas) { mailWas = mailCount(); if (houseUp) house.rebuild('ops'); } }
 const goInbox = () => { if (level() === 1) return toast('The inbox is put away', 'Settings, Look: choose a fair amount to bring it back.'); if (sc === 'house' || !store.items.length) return openInbox(); if (mats.state.id) rollUp(); letters.read(); };
-function roomsChanged(floor, light) { updateClock(); if (floor && houseUp) house.rebuild(floor); mats.refresh(); mats.redo(); updateProjects(openId()); countMail(); wboard.refresh(); if (light) renderer.shadowMap.needsUpdate = true; kick(); }
+function roomsChanged(floor, light) { briefNow(); updateClock(); if (floor && houseUp) house.rebuild(floor); mats.refresh(); mats.redo(); updateProjects(openId()); countMail(); wboard.refresh(); if (light) renderer.shadowMap.needsUpdate = true; kick(); }
 // everything in one box, held up in front of the shelf
 function lookThrough(id) { const l = P.inside(id); if (!l.length) return; closeSheet(true); const b = projObjs.find((q) => q.userData.project === id), at = b ? b.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.1, 0.1, 0)) : new THREE.Vector3(SX, 1.7, SZ); flip.open(l.map((r) => ({ id: r.pic || r.id, t: r.name, n: r.next || P.STATES[r.state], to: 'room:' + r.id })), at, 'shelf', { x: SX + 0.42, y: 1.36, z: SZ + 0.02, ry: Math.PI / 2 }); goTo('flip', { force: true }); }
 /* the left-off round: every room you left, one after another */
@@ -714,11 +716,14 @@ const appHooks = {
   toast: (t, s) => toast(t, s), refresh: (f) => refresh(f), blocks: (m) => blocksFor(m), pickSlot: (it) => pickSlot(it),
   blockChanged: () => { paintBlocks(); updateClock(); shadowsDirty(); }, blocksChanged: () => { paintBlocks(); updateClock(); kick(); }, blueprintsChanged: () => { updateRack(); plan.repaint(); shadowsDirty(); },
   customChanged: () => { custom = getCustom(); applyMurals(); rug.visible = custom.rug !== false; if (houseUp) house.rebuild(); kick(); }, perfChanged: () => applyPerf(), lightChanged: () => tickLight(true), dayChanged: () => { closing.check(); syncFocus(); }, roomLook: () => (LINES ? 'lines' : 'real'), level, levelChanged: () => setLevel(), flowChanged: (look) => (look ? plan.look() : plan.reload()),
-  paper: (h, ok, w) => paper(h, ok, w), drawers: () => mats.ids(), drawersChanged: () => { mats.refresh(); updateProjects(); updateClock(); shadowsDirty(); }, modesChanged: () => modesChanged(), openSettings: (t) => openSettings(t), closePanels: () => closeAll(), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, newProject: () => newRoom(), unroll: (id) => unrollPlan(id), playDeck: (id) => setDeck(true, id), myBoard: () => setDeck(false), openBoard: (id) => wboard.open(id), stick: (t) => wboard.addNote(t), openThing: (id) => openThing(id),
+  paper: (h, ok, w) => paper(h, ok, w), suggest: (id, a) => suggest(id, a), briefNow: (n) => briefNow(n), drawers: () => mats.ids(), drawersChanged: () => { mats.refresh(); updateProjects(); updateClock(); shadowsDirty(); }, modesChanged: () => modesChanged(), openSettings: (t) => openSettings(t), closePanels: () => closeAll(), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, newProject: () => newRoom(), unroll: (id) => unrollPlan(id), playDeck: (id) => setDeck(true, id), myBoard: () => setDeck(false), openBoard: (id) => wboard.open(id), stick: (t) => wboard.addNote(t), openThing: (id) => openThing(id),
   openBlockOf: (m, slot) => { if (m !== mode) switchMode(m); goTo('bench'); setTimeout(() => openBlock(blocksFor(m).find((b) => b.slot === slot), { x: innerWidth / 2, y: innerHeight / 2 }), sc === 'house' ? 2600 : 1400); },
   openBlueprint: (p) => unrollPlan(p.id), appCfg: () => appCfg, setAppCfg: async (patch) => { if (APP) appCfg = await APP.setConfig(patch); return appCfg; },
   refreshAppCfg: async () => { if (APP) { try { appCfg = await APP.getConfig(); } catch (e) { /* app busy */ } } return appCfg; },
 };
+// a suggestion answered: yes does it, no keeps it away for two months, not now for three days
+function suggest(id, a) { const r = SUG.answer(id, a); if (!r) return; const again = () => { refresh(true); roomsChanged(P.room(r.s.room)?.floor, true); work.refresh(); if (sheetOpen()) refreshSheet(); }; again(); if (a === 'yes') { if (r.s.do?.act) act(r.s.do.act); toast(r.s.did || 'Done', r.s.do?.txt || '', r.undo ? { label: 'Undo', fn: () => { r.undo(); again(); toast('Undone'); } } : null); } else toast(a === 'no' ? 'Left as it is' : 'Asked again in three days'); }
+let briefT = 0; function briefNow(now) { if (!APP?.brief || !appCfg.briefDir) return; clearTimeout(briefT); briefT = setTimeout(async () => { const r = await APP.brief(workBrief()).catch(() => null); if (r && !r.ok && now) toast('The brief wasn’t written', r.error); else if (now) toast('Your brief is written', 'WORK.md'); }, now ? 50 : 4000); }
 function saveThought(text) { // say it once: it finds the project, the day and what you mean
   const h = SAY.hear(text), f = SAY.file(h, mode); if (!f) return; const again = () => { refresh(true); roomsChanged(h.room?.floor, h.kind === 'state'); if (sheetOpen()) refreshSheet(); work.refresh(); }; again(); toast(SAY.tell(h), h.text.slice(0, 60), { label: 'Undo', fn: () => { f.undo(); again(); toast('Undone'); } }); return h;
 }
@@ -1004,7 +1009,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
 if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__house = { refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };
@@ -1028,6 +1033,7 @@ async function wireApp() {
     const loud = (v) => { if (v && v.v >= 0) { radio.set({ v: v.v, m: v.m }); if (view === 'radio') bar2(); } }; APP.onVolume(loud); APP.volume().then(loud).catch(() => {}); APP.onCheckup((x) => { report = x; tag.set(x); if (view === 'tag') bar2(); }); APP.checkup().then((x) => { if (x?.rows) { report = x; tag.set(x); } }).catch(() => {});
     const ship = (u) => { if (!u) return; update = u; if (parcel.set(u) && u.next) toast('A new Muri has arrived', 'It’s on the stool by the bench.'); if (view === 'parcel') bar2(); }; APP.onUpdate(ship); APP.updates().then(ship).catch(() => {});
   }
+  APP.onToolLines?.((l) => { const n = SUG.fromTools(l); if (n) { refresh(true); toast(n === 1 ? 'A letter from your AI tools' : n + ' letters from your AI tools', 'It’s in the inbox.'); } }); briefNow();
   APP.onShow(() => { kick(); if (store.live) refresh(); });
   APP.onDownload((f) => {
     if (!(store.live && appCfg.hasIngestKey)) addLocalItem({ id: 'loc-' + f.id, source: 'file', sender: 'Downloads', title: f.name, body: f.size, url: f.path, kind: 'read', mode: f.mode || 'ops', priority: 1 });

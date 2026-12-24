@@ -10,7 +10,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
-const makePc = require('./pc.cjs'); const makeDesk = require('./desk.cjs'); const PKG = require('./package.json');
+const makePc = require('./pc.cjs'); const makeBrief = require('./brief.cjs'); const makeDesk = require('./desk.cjs'); const PKG = require('./package.json');
 
 const ROOT = path.join(__dirname, 'room');
 const ICON = path.join(__dirname, 'icon.ico');
@@ -33,9 +33,9 @@ try { cfg = { ...DEF, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e)
 if (cfg.softGL) { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); } // no working graphics driver: draw the blueprint room on the processor
 const saveCfg = () => { try { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); } catch (e) { console.error(e); } };
 function ingestKey() { if (!cfg.ingestKeyEnc) return ''; try { return safeStorage.decryptString(Buffer.from(cfg.ingestKeyEnc, 'base64')); } catch (e) { return ''; } }
-const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
+const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, briefDir: brief?.dir() || '', hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
 
-let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, quick = null, roomUp = false, desk = null; const waiting = [], started = { room: 0 };
+let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, brief = null, quick = null, roomUp = false, desk = null; const waiting = [], started = { room: 0 };
 
 /* ---------- desktop helper (PowerShell, kept running; see desk-helper.ps1) ---------- */
 let helper = null, helperBuf = '', helperQ = [], helperReady = null;
@@ -358,6 +358,9 @@ handle('room:setConfig', (p = {}) => {
   if ('desktopMode' in p) setTimeout(() => setDesktopMode(p.desktopMode), 50);
   return { ...publicCfg(), hotkeyError };
 });
+// one brief for your AI tools, in a folder you chose (brief.cjs)
+handle('room:brief', (text) => (brief ? brief.write(text) : { ok: false, error: 'Not ready' }));
+handle('room:briefFolder', async (off) => { if (off) return brief.choose(''); const d = await pc.pickFolder(cfg.briefDir || ''); return d ? brief.choose(d) : { ok: false, error: '' }; });
 handle('room:setIngest', (o = {}) => { if (typeof o.api === 'string' && /^https:\/\//.test(o.api)) { cfg.ingestUrl = o.api; saveCfg(); } return { ok: true }; });
 handle('room:saveBackup', async (json) => {
   const r = await dialog.showSaveDialog(win, { title: 'Save a backup of your room', defaultPath: path.join(app.getPath('documents'), 'Muri backup.json'), filters: [{ name: 'Room backup', extensions: ['json'] }] });
@@ -365,7 +368,7 @@ handle('room:saveBackup', async (json) => {
   try { fs.writeFileSync(r.filePath, json); return { ok: true, path: r.filePath }; } catch (e) { return { ok: false, error: e.message }; }
 });
 // a setup file in the data folder fills the room with your projects once (see room/setup.js); what was there is saved next to it first
-handle('room:setup', () => { try { const f = path.join(app.getPath('userData'), 'setup.json'); if (fs.statSync(f).size > 6e6) return null; return { setup: JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')) }; } catch (e) { return null; } });
+handle('room:setup', () => { try { const f = path.join(app.getPath('userData'), 'setup.json'); if (fs.statSync(f).size > 6e6) return null; const s = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); if (typeof s.briefDir === 'string' && cfg.briefDir === undefined) brief?.choose(s.briefDir); return { setup: s }; } catch (e) { return null; } });
 handle('room:setupBackup', (json) => { try { let f = path.join(app.getPath('userData'), 'before setup.json'); if (fs.existsSync(f)) f = path.join(app.getPath('userData'), 'before setup ' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.json'); fs.writeFileSync(f, json); return { ok: true, path: f }; } catch (e) { return { ok: false, error: e.message }; } });
 handle('room:openDataFolder', () => shell.openPath(app.getPath('userData')));
 handle('room:quit', () => app.quit());
@@ -470,6 +473,7 @@ app.whenReady().then(() => {
   });
   if (IS_WIN) startHelper();
   pc = makePc({ app, shell, dialog, win: () => win, ask, iconFor, openTarget, run, IS_WIN });
+  brief = makeBrief({ cfg: () => cfg, save: saveCfg, send, data: app.getPath('userData') }); brief.start();
   desk = makeDesk({ app, ask, win: () => (win && !win.isDestroyed() ? win : null), hwnd, send, cfg, saveCfg, isAttached: () => attached, reattach: attach, isResting: () => resting, shortcuts, pc: () => pc, iconFor, quit: () => { quitting = true; app.quit(); }, IS_WIN, PKG, started });
   if (cfg.updated && cfg.tries > 2 && desk.goBack().ok) return;
   createWindow(); registerHotkeys(); applyLogin(); makeShortcut(); makeTray(); watchDownloads(); watchDesktop(); setTimeout(() => { pc.start(); makeQuick(); desk.start(); if (process.argv.includes('--check-up')) setTimeout(() => desk.walk(), 9000); }, 4000); // after the room is up
