@@ -6,7 +6,7 @@ import { MODE_INFO, SOURCES } from './data.js';
 const maple = new Image(); maple.src = 'tex/maple.webp';
 export const ready = Promise.all([
   new Promise((r) => { maple.onload = r; maple.onerror = r; }),
-  document.fonts ? Promise.all(['700 40px "Space Grotesk"', '500 40px "Space Grotesk"', '700 40px "JetBrains Mono"', '400 40px "Archivo Black"', '40px "Hand"', '400 40px "Bagel Fat One"'].map((f) => document.fonts.load(f).catch(() => 0))) : 0,
+  document.fonts ? Promise.all(['700 40px "Space Grotesk"', '500 40px "Space Grotesk"', '700 40px "JetBrains Mono"', '400 40px "Archivo Black"', '40px "Hand"', '40px "Marker"', '400 40px "Bagel Fat One"'].map((f) => document.fonts.load(f).catch(() => 0))) : 0,
 ]);
 const STATE = { running: ['RUNNING', null], needs_you: ['NEEDS YOU', '#F0A63A'], idle: ['IDLE', '#8a8176'], done: ['DONE', '#C9A456'] };
 export const stateColor = (b, modeColor) => STATE[b.state]?.[1] || modeColor;
