@@ -1,7 +1,11 @@
 # What's new
 
+## 3.0.1
+- Your 3D model is small now, so it never stands in the way. Tiny, small, medium or as big as a chair: Settings, Look
+- On a phone it stays where you can see it
+
 ## 3.0
-- Your own 3D model in the room. Add any .glb file in Settings, Look. It is as big as a chair, floats about, comes along to where you work, carries what the moment needs and sleeps while you focus
+- Your own 3D model in the room. Add any .glb file in Settings, Look. It floats about, comes along to where you work, carries what the moment needs and sleeps while you focus
 - The film desk. Tap the clapperboard on the shelf and give it one idea. It asks a few questions, asks for the pictures it needs, shows a storyboard, and after your yes it makes the film with music. Wide, upright or square, up to 4K, saved on this computer
 - One film, a version for each name, with its own colours and logo
 - The library: your books as real books. Open one, turn the pages, keep a line

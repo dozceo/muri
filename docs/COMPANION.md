@@ -1,6 +1,6 @@
 # Your own 3D model
 
-Muri comes without a character. Add any 3D model of your own and it lives in the room. It is about as big as a chair. It floats about the room, comes along to where you work, and stays at the edge of what you see.
+Muri comes without a character. Add any 3D model of your own and it lives in the room. It is small, and you choose its size in Settings. It floats about the room, comes along to where you work, and stays at the edge of what you see.
 
 | It carries | When |
 | --- | --- |

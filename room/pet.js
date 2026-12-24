@@ -1,4 +1,4 @@
-// A companion as big as a chair, with small jobs. It floats about the room, comes along to where you work, carries what the
+// A small companion with small jobs. It floats about the room, comes along to where you work, carries what the
 // moment needs (a letter, a book, today's first thing), sleeps while you focus and is glad when the day is done.
 // Muri comes without one. Add any .glb file in Settings, or a small module of your own named in config.js (see docs/COMPANION.md).
 import * as THREE from 'three';
@@ -30,8 +30,8 @@ const TALL = 1, V3 = () => new THREE.Vector3(), clamp = (x, a, b) => Math.min(b,
 const HOLD = { up: [-0.3, 0.92, 0.2, 0, 0.15, 0.12], side: [-0.42, 0.4, 0.36, 0, 0.2, 0], front: [0, 0.24, 0.5, 0, 0, 0], low: [0, 0.2, 0.52, 0, 0, 0] };
 
 // stops: { id: { p: [x, y, z], look: [x, y, z] or nothing for you, carry } }   roam: the ones it drifts between when you look at the whole room
-export function createPet({ room, stops, roam, size = 0.98, camera, kick, shadows, reduced, action, hooks }) { // hooks: say(), letters(), done(), sleepy(), carry(stop), first(), beat(), shown()
-  const spot = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(); spot.visible = false; spot.add(tilt); tilt.add(body); tilt.scale.setScalar(size); room.add(spot); action(spot, 'Your companion', '');
+export function createPet({ room, stops, roam, size: size0 = 0.62, camera, kick, shadows, reduced, action, hooks }) { // hooks: say(), letters(), done(), sleepy(), carry(stop), first(), beat(), shown()
+  let size = lsGet('petSize', 0) || size0; const spot = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(); spot.visible = false; spot.add(tilt); tilt.add(body); tilt.scale.setScalar(size); room.add(spot); action(spot, 'Your companion', '');
   const S = { on: lsGet('pet', true) !== false, fly: lsGet('petFly', true) !== false, who: null, stop: roam[0], view: 'room', path: null, pos: new THREE.Vector3(...stops[roam[0]].p), yaw: 0, roll: 0, pitch: 0, last: 0, next: performance.now() + 16000, wake: 0, busy: 0, held: null, want: '', zz: null, burst: null, burstT: 0, ears: null, gaze: null, shT: 0 };
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(16,10,6,.85)'); g.addColorStop(0.55, 'rgba(16,10,6,.34)'); g.addColorStop(1, 'rgba(20,14,10,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(), transparent: true, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.024; blob.visible = false; room.add(blob); // so you see that it floats
   const hit = put(box(0.74, 1, 0.6, new THREE.MeshBasicMaterial({ visible: false })), 0, 0.5, 0); hit.castShadow = hit.receiveShadow = false; tilt.add(hit); const tmp = V3(), dir = V3();
@@ -72,5 +72,5 @@ export function createPet({ room, stops, roam, size = 0.98, camera, kick, shadow
     if (speed < 0.01) S.flying = false; else S.flying = true; set(t / 1000); S.who.step(dt, now(speed)); things(t / 1000); const sh = fly || t - S.shT > 160; if (sh) S.shT = t; return sh ? 2 : 1;
   }
   function show(on) { S.on = on; lsSet('pet', on); spot.visible = blob.visible = on && !!S.who; if (on) check(); shadows(); kick(); }
-  return { group: spot, state: S, here: () => !!S.who && S.on, play: act, check, frame, show, go, follow, flies: (on) => { S.fly = on; lsSet('petFly', on); }, gaze: (v) => { S.gaze = v; }, reload: load, tap: () => { const w = hooks.say(); if (!hooks.sleepy()) act(Math.random() < 0.7 ? 'wave' : 'jump'); S.who?.talk?.(w?.t || ''); return w; }, over: () => { spot.updateMatrixWorld(true); return tilt.localToWorld(new THREE.Vector3(0, (S.who?.top || 1) + 0.03, 0)); } };
+  return { group: spot, state: S, here: () => !!S.who && S.on, play: act, check, frame, show, go, follow, resize: (k) => { size = k; lsSet('petSize', k); tilt.scale.setScalar(k); shadows(); kick(); }, flies: (on) => { S.fly = on; lsSet('petFly', on); }, gaze: (v) => { S.gaze = v; }, reload: load, tap: () => { const w = hooks.say(); if (!hooks.sleepy()) act(Math.random() < 0.7 ? 'wave' : 'jump'); S.who?.talk?.(w?.t || ''); return w; }, over: () => { spot.updateMatrixWorld(true); return tilt.localToWorld(new THREE.Vector3(0, (S.who?.top || 1) + 0.03, 0)); } };
 }

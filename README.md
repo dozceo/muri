@@ -38,7 +38,7 @@ The clapperboard on the shelf opens the film desk. You give one idea. It asks a 
 
 ### Your own 3D model
 
-Muri comes without a character. Add any `.glb` file in Settings → Look, and it lives in the room: as big as a chair, floating about, coming along to where you work, carrying your letters and today's first thing, and sleeping while you focus. [How it works](docs/COMPANION.md).
+Muri comes without a character. Add any `.glb` file in Settings → Look, and it lives in the room: small, floating about, coming along to where you work, carrying your letters and today's first thing, and sleeping while you focus. [How it works](docs/COMPANION.md).
 
 There is more to find:
 
