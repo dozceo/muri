@@ -1,7 +1,7 @@
 # What's new
 
 ## 3.0
-- A companion as big as a chair. It floats about the room, comes along to where you work, and carries what the moment needs: a letter, a book, a marker, your laptop, today's first thing. It sleeps while you focus. Bring your own in Settings, Look
+- Your own 3D model in the room. Add any .glb file in Settings, Look. It is as big as a chair, floats about, comes along to where you work, carries what the moment needs and sleeps while you focus
 - The film desk. Tap the clapperboard on the shelf and give it one idea. It asks a few questions, asks for the pictures it needs, shows a storyboard, and after your yes it makes the film with music. Wide, upright or square, up to 4K, saved on this computer
 - One film, a version for each name, with its own colours and logo
 - The library: your books as real books. Open one, turn the pages, keep a line

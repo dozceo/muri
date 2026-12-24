@@ -1,6 +1,6 @@
-# The companion
+# Your own 3D model
 
-It is about as big as a chair. It floats about the room, comes along to where you work, and stays at the edge of what you see.
+Muri comes without a character. Add any 3D model of your own and it lives in the room. It is about as big as a chair. It floats about the room, comes along to where you work, and stays at the edge of what you see.
 
 | It carries | When |
 | --- | --- |
@@ -14,9 +14,9 @@ It sleeps while a timer runs, throws paper when the day's three are done, and sa
 
 Turn it off, or keep it in one place, in Settings → Look.
 
-## Bring your own
+## Add it
 
-**A model.** Settings → Look → *Bring your own companion* takes a `.glb` file. If it has movements, names such as `Idle`, `Look`, `Wave`, `Jump`, `Celebrate` and `Sleep` are found by themselves. One without movements hops and sways as a whole. The file stays on your computer.
+**A model.** Settings → Look → *Add a 3D model* takes a `.glb` file. If it has movements, names such as `Idle`, `Look`, `Wave`, `Jump`, `Celebrate` and `Sleep` are found by themselves. One without movements hops and sways as a whole. The file stays on your computer. *Take it out* removes it again.
 
 **A module.** For a character with code of its own, put a file next to `index.html` and name it in `room/config.js`:
 

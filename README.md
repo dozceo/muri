@@ -26,8 +26,7 @@ It is built with [three.js](https://threejs.org) and [Electron](https://www.elec
 <td><img src="docs/pictures/blueprint-bench.jpg" alt="The same bench drawn as white lines on blue"><br><b>The blueprint room.</b> The same room as white lines on blue. No textures, lights or shadows, so it is easy on the battery and runs on weak graphics.</td>
 </tr>
 <tr>
-<td><img src="docs/pictures/companion.jpg" alt="The bench with a big round bird floating behind it"><br><b>A companion.</b> As big as a chair. It floats about the room, comes along to where you work, carries your letters and today's first thing, and sleeps while you focus. <a href="docs/COMPANION.md">Bring your own</a>.</td>
-<td><img src="docs/pictures/work.jpg" alt="A sheet with every project, its next step and where it stands"><br><b>All your work on one sheet.</b> What each project is, how important it is, what's next and when it's due. Say a thing once and it lands on the right one.</td>
+<td colspan="2"><img src="docs/pictures/work.jpg" alt="A sheet with every project, its next step and where it stands"><br><b>All your work on one sheet.</b> What each project is, how important it is, what's next and when it's due. Say a thing once and it lands on the right one.</td>
 </tr>
 </table>
 
@@ -36,6 +35,10 @@ It is built with [three.js](https://threejs.org) and [Electron](https://www.elec
 ![The film desk: a storyboard on the right, and a big phone with the words "One list of every order, on your phone" on the left](docs/pictures/film.jpg)
 
 The clapperboard on the shelf opens the film desk. You give one idea. It asks a few questions, asks for the pictures it needs, and shows you a storyboard, each shot already built in 3D. After your yes it plays the film with music, and saves it as an MP4: wide, upright or square, up to 4K. The same film can be saved again for another name, with its own colours and logo. Everything is drawn and encoded on your own computer.
+
+### Your own 3D model
+
+Muri comes without a character. Add any `.glb` file in Settings → Look, and it lives in the room: as big as a chair, floating about, coming along to where you work, carrying your letters and today's first thing, and sleeping while you focus. [How it works](docs/COMPANION.md).
 
 There is more to find:
 
@@ -148,7 +151,7 @@ room/work.js       all your work on one sheet; saying.js understands what you sa
 room/adapt.js      picks for today and letters with one question
 room/ledger.js     the sales ledger
 room/library.js    the shelf of books; reader.js opens one
-room/pet.js        the companion; carry.js has the things it carries
+room/pet.js        your own 3D model, moving about; carry.js has the things it carries
 room/filmdesk.js   the film desk; film.js writes the storyboard
 room/filmset.js    builds a film in 3D; filmsound.js and filmout.js add the sound and write the MP4
 room/blueprint.js  the blueprint room
