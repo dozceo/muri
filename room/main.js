@@ -5,8 +5,8 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { MODES, MODE_INFO, store, loadAll, blocksFor, saveBlock, bpById, counts, lsGet, lsSet, isConfigured, getCustom, getPerf, power, APP, PHONE, addLocalItem, openTarget, getShelf, cfg, fromSync } from './data.js';
-import { blockCanvas, drawBlock, keyCanvas, labelCanvas, sheetCanvas, tagCanvas, stateColor, nowPage, cornerMural, wordsMural, quoteFrame, ready as canvasReady } from './canvases.js';
+import { MODES, MODE_INFO, store, loadAll, blocksFor, saveBlock, saveMode, loadModes, bpById, counts, lsGet, lsSet, isConfigured, getCustom, getPerf, power, APP, PHONE, addLocalItem, openTarget, getShelf, cfg, fromSync } from './data.js';
+import { blockCanvas, drawBlock, keyCanvas, labelCanvas, sheetCanvas, tagCanvas, stateColor, cornerMural, wordsMural, quoteFrame, ready as canvasReady } from './canvases.js';
 import { initPanels, wirePanels, openInbox, renderInbox, openBlock, openBlueprint, pickSlot, closeAll, deckBar, loadDeck } from './panels.js';
 import { initSettings, openSettings, closeSettings, openPalette, closePalette } from './settings.js';
 import { initDesktop, openDesktop, closeDesktop, toggleDesktop, desktopFiles, isOpen as desktopOpen } from './desktop.js';
@@ -25,16 +25,25 @@ import { initSheet, openRoom, openThing, closeSheet, isOpen as sheetOpen, openId
 import { gmailOn, loadGmail } from './feeds.js';
 import { createWindows } from './windows.js';
 import { createMats } from './mats.js';
+import { STAGES } from './matkinds.js';
 import { createFocus } from './focus.js';
 import { createClosing } from './closing.js';
+import { takeSetup } from './setup.js';
+import conf from './config.js';
 import { createRadio } from './radio.js';
 import { createParcel, createTag } from './parcel.js';
 import { createLetters } from './letters.js';
 import { initPeek, hold as holdFile, ate, isPeeking } from './peek.js';
 import { useLines, linesPass } from './blueprint.js';
+import { createWall } from './wall.js';
+import { createFlip } from './flip.js';
+import { readFile } from './diagrams.js';
+import { createStand } from './daystand.js';
+import * as DAY from './day.js';
 import { createStart, level, chosen, LEVELS } from './start.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+const setIn = APP?.setup || conf.setup ? await takeSetup().catch((e) => ({ error: e.message })) : null; // your projects go in before anything is set out
 
 const $ = (s) => document.querySelector(s);
 const SHOT = new URLSearchParams(location.search).has('shot');
@@ -79,7 +88,7 @@ const loader = new THREE.TextureLoader(manager);
 const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 function T(name, { srgb = true, rx = 1, ry = 1, rot = 0 } = {}) {
   if (LINES && !/^(leaf|photo|portrait|note|keys|rug\.)/.test(name)) return null; // a blueprint has no wood or plaster
-  const t = loader.load('tex/' + name);
+  const t = loader.load(window.muriPack?.[name] || 'tex/' + name);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);
@@ -223,7 +232,6 @@ frontFill.position.set(0, 1.6, 3.8); frontFill.lookAt(0, 1.3, 0); scene.add(fron
 /* ---------------- interaction registries ---------------- */
 const zones = {};
 const actions = [];
-const photos = [];
 function zone(name, group) { zones[name] = group; group.traverse((o) => { o.userData.zone = name; }); }
 function action(o, title, sub) { o.userData.action = { title, sub }; actions.push(o); return o; }
 
@@ -264,50 +272,21 @@ const keyTex = {}; MODES.forEach((m) => { keyTex[m] = [keyCanvas(m, false), keyC
 const keyObjs = MODES.map((m, i) => {
   const top = std({ map: keyTex[m][0], roughness: 0.5 });
   const k = put(mesh(new THREE.BoxGeometry(0.12, 0.03, 0.06), [M.oakLight, M.oakLight, top, M.oakLight, M.oakLight, M.oakLight]), BX - 0.62 + i * 0.135, Y + 0.015, BZ + 0.28);
-  k.userData.top = top; k.userData.modeKey = m; k.userData.action = { title: MODE_INFO[m].label + ' mode', sub: 'swaps the three blocks · key ' + MODE_INFO[m].label[0] };
+  k.userData.top = top; k.userData.modeKey = m; k.userData.action = { title: MODE_INFO[m].label + ' mode', sub: 'swaps the three blocks · key ' + m[0].toUpperCase() };
   bench.add(k); actions.push(k); return k;
 });
 function paintKeys() { keyObjs.forEach((k, i) => { const on = MODES[i] === mode; k.userData.top.map = keyTex[MODES[i]][on ? 1 : 0]; k.userData.top.needsUpdate = true; k.position.y = Y + (on ? 0.007 : 0.015); }); kick(); }
-// ---- NOW board: a fold-over stand. When NOW changes the page flips over the top and drops down the back.
-const stand = new THREE.Group(); put(stand, BX + 0.86, Y, BZ - 0.22, 0, -0.34); bench.add(stand);
-const SH = 0.42, SW = 0.58, LEAN = 0.3;
-const hinge = new THREE.Group(); hinge.position.set(0, SH * Math.cos(LEAN) + 0.012, 0); stand.add(hinge);
-const legGeo = new THREE.BoxGeometry(SW, SH, 0.014).translate(0, -SH / 2, 0);
-const fLeg = mesh(legGeo, M.walnut); fLeg.rotation.x = -LEAN; const bLeg = mesh(legGeo, M.walnut); bLeg.rotation.x = LEAN; hinge.add(fLeg, bLeg);
-hinge.add(put(cyl(0.012, 0.012, SW + 0.03, M.gold, 16), 0, 0, 0, 0, 0, Math.PI / 2));
-const pageGeo = new THREE.PlaneGeometry(SW - 0.035, (SW - 0.035) * 0.703).translate(0, -(SW - 0.035) * 0.703 / 2 - 0.016, 0.0085);
-const backGeo = pageGeo.clone().rotateY(Math.PI);
-let pageCur = null, nowKey = '';
-function makePage(t) {
-  const g = new THREE.Group(); const f = new THREE.Mesh(pageGeo, std({ map: t, roughness: 0.82 })); const b = new THREE.Mesh(backGeo, M.paper);
-  f.receiveShadow = b.receiveShadow = true; f.castShadow = b.castShadow = true; g.add(f, b); g.rotation.x = -LEAN; hinge.add(g); return g;
-}
-action(stand, 'NOW board · 50-minute focus', '');
+// ---- today: the date, three things to tick off, and the week (daystand.js)
+const day = createStand({ M, animate: (...a) => animate(...a), shadows: () => shadowsDirty(), reduced: () => reduced(), single: () => level() === 1 }); const stand = day.group; put(stand, BX + 0.84, Y, BZ - 0.2, 0, -0.34); bench.add(stand); action(stand, 'Today', '');
+const todayList = () => (level() === 1 ? (lsGet('oneThing', '') ? [{ t: lsGet('oneThing', '') }] : []) : DAY.today().items);
 const clock = createClock({ mats: M, kick: () => kick(), animate: (...a) => animate(...a), reduced: () => reduced(), onDone: (t) => { chime(); toast('Time’s up', t.total + ' minutes' + (t.label ? ' · ' + t.label : '')); APP?.notify?.('Time’s up', t.total + ' minutes' + (t.label ? ', ' + t.label : '')); renderTimer(); updateClock(); }, onChange: () => { renderTimer(); updateClock(); syncFocus(); } });
 put(clock.group, BX - 0.98, Y, BZ - 0.325, 0, 0.1); clock.group.scale.setScalar(1.3); bench.add(clock.group); action(clock.group, 'Clock · set a timer', '');
 // a running timer means focus: the lamp comes on over one card
-function task() { const r = P.room(focusOn), b = blocksFor(mode).filter((x) => x.state !== 'done').sort((p, q) => (q.state === 'needs_you') - (p.state === 'needs_you'))[0]; if (r) return { title: r.next || r.left || r.name, of: r.next || r.left ? r.name : '', color: P.floorOf(r.floor).color, steps: TH.forRoom(r.id).slice(0, 3).map((x) => x.text) }; if (level() < 3) { const w = onTheBench(); return { title: w.now, of: w.of, color: '#1a8f7d', steps: [] }; } const l = clock.label(); if (l && l !== 'Focus') return { title: l, of: '', color: '#2450cf', steps: [] }; return b ? { title: b.next_action || b.title, of: b.next_action ? b.title : '', color: MODE_INFO[mode].color, steps: [] } : { title: 'One thing', of: '', color: '#1a8f7d', steps: [] }; }
+function task() { const r = P.room(focusOn), b = blocksFor(mode).filter((x) => x.state !== 'done').sort((p, q) => (q.state === 'needs_you') - (p.state === 'needs_you'))[0]; if (r) return { title: r.next || r.left || r.name, of: r.next || r.left ? r.name : '', color: P.floorOf(r.floor).color, steps: TH.forRoom(r.id).slice(0, 3).map((x) => x.text) }; if (level() < 3) { const w = onTheBench(); return { title: w.now, of: w.of, color: '#1a8f7d', steps: [] }; } const l = clock.label(); if (l && l !== 'Focus') return { title: l, of: '', color: '#2450cf', steps: [] }; const f = DAY.first(); if (f) { const q = f.from && P.room(f.from); return { title: f.t, of: q?.name || '', color: q ? P.floorOf(q.floor).color : '#1a8f7d', steps: [] }; } return b ? { title: b.next_action || b.title, of: b.next_action ? b.title : '', color: MODE_INFO[mode].color, steps: [] } : { title: 'One thing', of: '', color: '#1a8f7d', steps: [] }; }
 // with less on your plate the board shows one thing: what you wrote, or the next step of the project you touched last
 function onTheBench() { if (level() === 1) return { now: lsGet('oneThing', '') || 'Tap to write your one thing', next: '', of: '' }; const r = [...P.rooms()].filter((x) => !x.special && x.state !== 'done' && x.next).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)); return { now: r[0]?.next || 'Pull a drawer and write the next step', next: r[1]?.next || '', of: r[0]?.name || '' }; }
 let focusWas = false; function syncFocus() { const on = clock.running() && lsGet('focusDark', true); if (on === focusWas) return; focusWas = on; if (!on) focusOn = ''; focus.set(on, on ? task() : null); if (started) { closing.check(); } if (on && started && !mats.state.id && ['room', 'bench'].includes(view) && !plan.state.open) goTo('card'); if (!on && view === 'card' && !closing.mode()) goTo('bench'); }
-function updateClock() {
-  const d = new Date(); const time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const bl = blocksFor(mode).filter((b) => b.state !== 'done').sort((a, b) => (b.state === 'needs_you') - (a.state === 'needs_you'));
-  const few = level() < 3 && onTheBench(); const now = few ? few.now : bl[0] ? bl[0].next_action || bl[0].title : 'All clear. Pick something from the inbox.';
-  const next = few ? few.next : bl[1] ? bl[1].next_action || bl[1].title : MODE_INFO[mode].label + ' mode';
-  const fm = Math.ceil(clock.left() / 60), n = letters.waiting();
-  const line = fm > 0 ? (clock.label() || 'Timer').toUpperCase() + ' · ' + fm + ' MIN LEFT' : level() === 1 ? '' : n ? n + ' LETTERS WAITING' : 'INBOX CLEAR';
-  const t = nowPage({ mode, now, next, line, time }); const key = mode + '|' + now;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!pageCur || key === nowKey || reduce) {
-    if (!pageCur) pageCur = makePage(t); else { const m = pageCur.children[0].material; m.map.dispose(); m.map = t; m.needsUpdate = true; }
-    nowKey = key; return kick();
-  }
-  const old = pageCur; old.position.z += 0.002 * Math.cos(LEAN); old.position.y += 0.002 * Math.sin(LEAN);
-  pageCur = makePage(t); nowKey = key;
-  animate(760, (k) => { const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; old.rotation.x = -LEAN - e * (2 * Math.PI - 2 * LEAN); }, 0,
-    () => { hinge.remove(old); old.children[0].material.map.dispose(); old.children[0].material.dispose(); });
-}
+function updateClock() { day.paint(todayList()); }
 // ---- notebook, pencils, mug
 const notebook = put(box(0.21, 0.018, 0.29, std({ color: 0x2d3a4a, roughness: 0.7 }), 0.004), BX - 1.0, Y + 0.009, BZ + 0.22, 0, 0.18);
 const pencil = put(cyl(0.004, 0.004, 0.17, std({ color: 0xe3b23c, roughness: 0.5 }), 8), BX - 0.92, Y + 0.022, BZ + 0.18, 0, 0, Math.PI / 2);
@@ -316,7 +295,7 @@ const cup = new THREE.Group(); put(cup, BX + 0.5, Y, BZ + 0.26); bench.add(cup);
 add(cup, put(cyl(0.045, 0.04, 0.11, M.ceramic), 0, 0.055, 0));
 for (let i = 0; i < 6; i++) add(cup, put(cyl(0.0045, 0.0045, 0.19, std({ color: [0xe3b23c, 0x2d6cdf, 0xd04a3e, 0x2a2a2a][i % 4], roughness: 0.5 }), 8), (Math.random() - 0.5) * 0.04, 0.12, (Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.3));
 const mug = put(cyl(0.042, 0.042, 0.095, std({ color: 0x3f6f73, roughness: 0.35 })), BX + 0.68, Y + 0.0475, BZ + 0.24); bench.add(mug);
-// ---- blueprint crate: one roll per DiagramApp project
+// ---- blueprint crate: one roll per diagram
 const crate = new THREE.Group(); put(crate, BX + BL / 2 + 0.3, 0, BZ + 0.08, 0, -0.2); bench.add(crate);
 add(crate, put(box(0.38, 0.02, 0.36, M.oak, 0.004), 0, 0.01, 0));
 for (const [x, z, w, d] of [[0, 0.17, 0.38, 0.02], [0, -0.17, 0.38, 0.02], [0.18, 0, 0.02, 0.32], [-0.18, 0, 0.02, 0.32]]) for (const y of [0.07, 0.19, 0.31]) add(crate, put(box(w, 0.09, d, M.oak, 0.003), x, y, z));
@@ -350,41 +329,7 @@ const cork = new THREE.Group(); put(cork, 0.1, 1.78, BACK + 0.012); room.add(cor
 const CW = 2.3, CH = 1.34;
 add(cork, put(box(CW, CH, 0.02, M.cork), 0, 0, 0.01));
 for (const [x, y, w, h] of [[0, CH / 2 + 0.028, CW + 0.11, 0.056], [0, -CH / 2 - 0.028, CW + 0.11, 0.056], [-CW / 2 - 0.028, 0, 0.056, CH], [CW / 2 + 0.028, 0, 0.056, CH]]) add(cork, put(box(w, h, 0.045, M.oak, 0.006), x, y, 0.022));
-const pinMats = [std({ color: 0xc8392f, roughness: 0.35 }), std({ color: 0x2b5fd9, roughness: 0.35 }), M.gold];
-function pin(g, x, y, z, i = 0) { add(g, put(mesh(new THREE.SphereGeometry(0.011, 12, 8), pinMats[i % 3], { cast: true, recv: false }), x, y, z)); }
-let pid = 0;
-function polaroid(tex, x, y, w, h, rz) {
-  const g = new THREE.Group(); put(g, x, y, 0.024 + pid * 0.0006, 0, 0, rz); cork.add(g);
-  add(g, put(box(w + 0.03, h + 0.07, 0.003, M.paper), 0, -0.018, 0));
-  const ph = put(plane(w, h, texMat(tex, { roughness: 0.55 })), 0, 0, 0.0018); g.add(ph);
-  ph.userData.photoId = 'p' + pid++; photos.push(ph); pin(g, 0, h / 2 + 0.012, 0.01, pid);
-}
-function framed(tex, x, y, w, h) {
-  const g = new THREE.Group(); put(g, x, y, 0.03); cork.add(g);
-  add(g, put(box(w + 0.05, h + 0.05, 0.022, M.walnut, 0.004), 0, 0, 0));
-  add(g, put(plane(w + 0.01, h + 0.01, M.paper), 0, 0, 0.0115));
-  const ph = put(plane(w - 0.03, h - 0.03, texMat(tex, { roughness: 0.6 })), 0, 0, 0.0122); g.add(ph);
-  ph.userData.photoId = 'f' + pid++; photos.push(ph);
-}
-function note(tex, x, y, w, h, rz, i) {
-  const g = new THREE.Group(); put(g, x, y, 0.024, 0, 0, rz); cork.add(g);
-  add(g, put(plane(w, h, texMat(tex, { roughness: 0.92 })), 0, 0, 0));
-  pin(g, 0, h / 2 - 0.02, 0.008, i);
-}
-framed('portrait0.jpg', -0.88, 0.28, 0.28, 0.36);
-framed('portrait1.jpg', -0.5, 0.31, 0.28, 0.36);
-framed('portrait2.jpg', -0.1, 0.17, 0.28, 0.36);
-note('note0.jpg', -0.86, -0.25, 0.34, 0.255, 0.04, 0);
-polaroid('photo0.jpg', -0.48, -0.24, 0.28, 0.2, -0.05);
-note('note1.jpg', -0.1, -0.31, 0.3, 0.225, -0.03, 1);
-polaroid('photo1.jpg', 0.28, 0.4, 0.26, 0.19, 0.06);
-polaroid('photo2.jpg', 0.6, 0.42, 0.26, 0.19, -0.04);
-polaroid('photo3.jpg', 0.93, 0.38, 0.22, 0.17, 0.05);
-note('note2.jpg', 0.3, 0.02, 0.32, 0.24, -0.03, 2);
-note('note3.jpg', 0.72, 0.03, 0.34, 0.255, 0.035, 0);
-polaroid('photo4.jpg', 0.3, -0.36, 0.26, 0.19, 0.04);
-note('note4.jpg', 0.68, -0.36, 0.32, 0.24, -0.04, 1);
-polaroid('photo5.jpg', 0.98, -0.3, 0.2, 0.15, -0.06);
+const wall = createWall({ cork, CW, CH, M, T, flat: LINES, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), aim: (x, y) => aim(x, y), phone: PHONE, hooks: { toast: (a, b) => toast(a, b), changed: () => started && bar2() } });
 zone('wall', cork);
 
 /* ---------------- WHITEBOARD ---------------- */
@@ -437,11 +382,11 @@ for (const y of [1.62, 2.06]) {
 const projGroup = new THREE.Group(); shelf.add(projGroup); let projObjs = [];
 const ctex = (c, r = 0.8) => { const k = new THREE.CanvasTexture(c); k.colorSpace = THREE.SRGBColorSpace; k.anisotropy = aniso; return std({ map: k, roughness: r }); };
 function fitFont(x, t, max, s, f) { do { x.font = f.replace('$', s); s -= 2; } while (x.measureText(t).width > max && s > 12); return s + 2; }
-function labelFor(r) { const c = document.createElement('canvas'); c.width = 420; c.height = 190; const x = c.getContext('2d'); x.fillStyle = '#fbf8f0'; x.fillRect(0, 0, 420, 190); const f = P.floorOf(r.floor); x.fillStyle = f.color; x.fillRect(0, 0, 420, 26); x.fillStyle = '#1b1d22'; const s = fitFont(x, r.name, 376, 70, '400 $px "Archivo Black"'); x.fillText(r.name, 22, 54 + s * 0.8); x.font = '700 24px "Space Grotesk"'; x.fillStyle = r.state === 'needs_you' ? '#c2560c' : '#5b626b'; x.fillText(P.STATES[r.state], 22, 166); return c; }
+function labelFor(r) { const c = document.createElement('canvas'); c.width = 420; c.height = 190; const x = c.getContext('2d'); x.fillStyle = '#fbf8f0'; x.fillRect(0, 0, 420, 190); const f = P.floorOf(r.floor); x.fillStyle = f.color; x.fillRect(0, 0, 420, 26); x.fillStyle = '#1b1d22'; const s = fitFont(x, r.name, 376, 70, '400 $px "Archivo Black"'); x.fillText(r.name, 22, 54 + s * 0.8); x.font = '700 24px "Space Grotesk"'; x.fillStyle = r.state === 'needs_you' ? '#c2560c' : '#5b626b'; x.fillText(r.side ? 'Side hustle' : P.STATES[r.state], 22, 166); if (r.side) { x.fillStyle = '#ffc531'; x.fillRect(0, 26, 420, 10); } return c; }
 function binderFor(r) { const c = document.createElement('canvas'); c.width = 100; c.height = 470; const x = c.getContext('2d'); const f = P.floorOf(r.floor); x.fillStyle = f.color; x.fillRect(0, 0, 100, 470); x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 0, 100, 470); x.fillStyle = '#fbf8f0'; x.fillRect(14, 40, 72, 300); x.save(); x.translate(50, 326); x.rotate(-Math.PI / 2); x.fillStyle = '#1b1d22'; const s = fitFont(x, r.name, 270, 44, '400 $px "Archivo Black"'); x.fillText(r.name, 0, s * 0.36); x.restore(); x.fillStyle = '#fbf8f0'; x.beginPath(); x.arc(50, 400, 24, 0, 7); x.fill(); x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath(); x.arc(50, 400, 13, 0, 7); x.fill(); return c; }
 function updateProjects(pop) {
   projObjs.forEach((o) => { projGroup.remove(o); const i = actions.indexOf(o); if (i >= 0) actions.splice(i, 1); o.traverse((q) => { if (q.isMesh) { q.geometry.dispose(); [].concat(q.material).forEach((x) => { if (x.map && x.map.isCanvasTexture) { x.map.dispose(); x.dispose(); } }); } }); }); projObjs = [];
-  const all = P.rooms().filter((r) => !r.special); const rank = { needs_you: 0, on: 1, done: 2 }; const boxes = all.filter((r) => r.state !== 'off').sort((p, q) => rank[p.state] - rank[q.state] || P.lastTouch(q) - P.lastTouch(p)).slice(0, 6), left = all.filter((r) => r.state === 'off').sort((p, q) => P.lastTouch(q) - P.lastTouch(p)).slice(0, 5);
+  const inDrawers = new Set(lsGet('drawersPinned', false) ? mats.ids().flatMap((x) => [x, ...(P.room(x)?.mat?.parts || [])]) : []); const all = P.rooms().filter((r) => !r.special && !inDrawers.has(r.id)); const rank = { needs_you: 0, on: 1, done: 2 }; const boxes = all.filter((r) => r.state !== 'off' || r.side).sort((p, q) => !!q.side - !!p.side || rank[p.state] - rank[q.state] || P.lastTouch(q) - P.lastTouch(p)).slice(0, 6), left = all.filter((r) => r.state === 'off' && !r.side).sort((p, q) => P.lastTouch(q) - P.lastTouch(p)).slice(0, 5);
   const n = Math.max(4, boxes.length), bw = Math.min(0.32, 1.42 / n - 0.018); boxes.forEach((r, i) => {
     const g = new THREE.Group(); put(g, WSX + 0.005, 1.6375, WSZ + 0.7 - (i + 0.5) * (1.42 / n)); const h = r.state === 'done' ? 0.19 : 0.17; add(g, put(box(0.27, h, bw, M.kraft, 0.008), 0, h / 2, 0)); const lw = bw * 0.84; add(g, put(mesh(new THREE.PlaneGeometry(lw, lw * 0.452), ctex(labelFor(r)), { cast: false }), 0.1362, h * 0.52, 0, 0, Math.PI / 2));
     if (r.state === 'done') add(g, put(box(0.275, 0.004, 0.045, std({ color: 0xb9935f, roughness: 0.6 })), 0, h + 0.001, 0)); else { const lid = put(new THREE.Group(), -0.13, h, 0, 0, 0, 0.62); add(lid, put(box(0.27, 0.012, bw + 0.006, M.kraft, 0.004), 0.135, 0.006, 0)); g.add(lid); for (let k = 0; k < 3; k++) add(g, put(box(0.004, 0.1, bw * 0.72, M.paper), 0.03 + k * 0.035, h + 0.005, (k - 1) * 0.01, 0, 0, -0.12 + k * 0.05)); if (r.state === 'needs_you') add(g, put(mesh(new THREE.SphereGeometry(0.013, 16, 12), std({ color: 0xff8a1f, emissive: 0xff7a10, emissiveIntensity: 1.6 })), 0.137, h - 0.02, bw / 2 - 0.024)); }
@@ -497,7 +442,7 @@ add(stool, put(mesh(new THREE.TorusGeometry(0.15, 0.008, 8, 40), M.steel), 0, 0.
 /* ---------------- everything that never moves becomes a few big meshes: a third of the draw calls, same picture ---------------- */
 function bakeStatic() {
   scene.updateMatrixWorld(true); const keep = new Set(); const mark = (o) => o.traverse((x) => keep.add(x));
-  [...actions, ...photos, hinge, mug, rug, clock.group, projGroup, caseGroup, murals, lava.group, ball, ...cones, notebook, pencil, cup, lamp, wbSurface, outside, glass, curtain, floor, crate].forEach(mark);
+  [...actions, wall.group, stand, mug, rug, clock.group, projGroup, caseGroup, murals, lava.group, ball, ...cones, notebook, pencil, cup, lamp, wbSurface, outside, glass, curtain, floor, crate].forEach(mark);
   const homes = new Map(Object.entries(zones).map(([k, g]) => [g, k])); const buckets = new Map(); const leafSet = new Set(leaves);
   room.traverse((m) => {
     if (!m.isMesh || keep.has(m) || Array.isArray(m.material) || m.material.transparent || !m.visible) return; let g = m.parent; while (g && !homes.has(g) && g !== room) g = g.parent; if (!g) return;
@@ -517,18 +462,21 @@ const unaction = (o) => { const i = actions.indexOf(o); if (i >= 0) actions.spli
 const kit = { M, BX, BZ, Y, BTOP, bench, action, unaction, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced() }; const tell = (a, b) => toast(a, b), inBench = (g) => zone('bench', g);
 const winDo = async (what, h) => (APP?.winDo ? APP.winDo(what, h) : { ok: false, error: 'Only in the app' });
 const wins = createWindows({ ...kit, hooks: { act: winDo, toast: tell, changed: () => mats.windows(), menu: APP?.windowMenu && ((h) => APP.windowMenu(h)), spot: (o) => project(o.getWorldPosition(new THREE.Vector3())) } });
-const mats = createMats({ ...kit, wins, hooks: { clear: (on) => clear('mat', on), act: async (w, h) => { const r = await winDo(w, h); if (!r.ok) toast('Not opened', r.error); }, zoned: inBench, open: async (p) => { const r = await openTarget(p); if (!r.ok) toast('Not opened', r.msg); }, plan: (id) => unrollPlan(id), launch: (t) => launch(t), write: (id) => closing.write(id, 'Where did you stop?', 'note'), start: (id) => { mats.starting(id); startProject(id); },
+const mats = createMats({ ...kit, wins, hooks: { clear: (on) => clear('mat', on), act: async (w, h) => { const r = await winDo(w, h); if (!r.ok) toast('Not opened', r.error); }, zoned: inBench, open: async (p) => { const r = await openTarget(p); if (!r.ok) toast('Not opened', r.msg); }, plan: (id) => unrollPlan(id), launch: (t) => launch(t), flip: (id, g) => { flip.open(P.room(id).mat.gallery, g.getWorldPosition(new THREE.Vector3())); goTo('flip'); }, edit: (id) => openRoom(id, { mat: 1 }), part: (id) => rollOut(id), stage: (id, i) => { const q = P.room(id); P.saveRoom({ id, mat: { ...q.mat, stage: i } }); P.step(id, 'Now: ' + STAGES[i]); mats.redo(); }, diagram: (d) => { wboard.addPicture({ lib: d }); setDeck(false); }, write: (id) => closing.write(id, 'Where did you stop?', 'note'), start: (id) => { mats.starting(id); startProject(id); },
   folder: async (id) => { const r0 = P.room(id); if (r0.dir) { const x = await APP.openWith('folder', r0.dir); return x.ok ? undefined : toast('Not opened', x.error); } const d = await APP.pickFolder(''); if (!d) return; P.saveRoom({ id, dir: d, kit: (r0.kit || []).length ? r0.kit : ['folder'] }); mats.redo(); }, focus: (id) => { focusOn = id; clock.set(50, P.room(id)?.name || 'Focus'); } } });
 let focusOn = '';
+const flip = createFlip({ ...kit, hooks: { changed: () => started && bar2() } });
 const focus = createFocus({ ...kit, scene, camera, renderer, post: () => composer, tray, phone: PHONE, flat: LINES, relight: () => { if (sc === 'room') lightRoom(amb); clock.glow(focus.state.k); document.body.classList.toggle('nite', LINES || focus.state.k > 0.5 || amb < 0.4); kick(); }, hooks: { waiting: () => letters.waiting(), matOut: () => !!mats.state.id, clear: (on) => clear('focus', on), toast: tell, zoned: inBench } });
 const closing = createClosing({ ...kit, hooks: { clear: (on, wait) => (on || !wait ? clear('card', on) : setTimeout(() => clear('card', false), 1200)), go: (v) => goTo(v), busy: () => level() === 1 || start.busy() || start.touring() || clears.plan || plan.state.open || !!mats.state.id || mats.state.busy || focus.state.on, near: () => [mats.state.id, ...mats.ids()].filter(Boolean), saved: () => { roomsChanged(null); mats.redo(); refreshSheet(); }, closed: () => { goTo('card'); toast('See you tomorrow', 'This card will be standing here.'); }, start: (id) => { if (id && P.room(id)) rollOut(id); else goTo('bench'); }, toast: tell, zoned: inBench } });
 const radio = createRadio({ ...kit, hooks: { volume: (v) => { if (APP?.volume) APP.volume(v); else MU.volume(v); } } }); put(radio.group, BX + 0.22, Y, BZ - 0.31, 0, -0.04); radio.group.scale.setScalar(0.95); bench.add(action(radio.group, 'Radio · volume, battery, Wi-Fi', ''));
 const parcel = createParcel({ ...kit, parent: room, at: { x: stool.position.x, y: 0.701, z: stool.position.z, ry: 0.25 } });
 const tag = createTag({ cork, M, x: 1.03, y: 0.235, action, kick: () => kick() });
+DAY.fromDrawers(() => mats.ids());
 const start = createStart({ ...kit, hooks: { clear: (on) => clear('start', on), go: (v) => goTo(v), zoned: inBench, drawers: () => mats.ids(), level: () => setLevel(), named: () => { roomsChanged(null); refresh(true); }, things: () => ({ box: wins.root, stand, lamp: focus.lamp, drawer: mats.fronts[0], tray, keys: keyObjs[0], crate }), done: () => { closing.check(); if (view !== 'room') goTo('room'); } } });
 // how much is set out: 1 a few things, 2 a fair amount, 3 a lot
 function setLevel() { const n = level(); CLEARS.level = n === 1 ? [tray, ...blockObjs, ...keyObjs, mats.cabinet, ...mats.fronts, crate] : n === 2 ? [...blockObjs, ...keyObjs, crate] : []; document.body.dataset.level = n; if (n === 1 && mats.state.id) rollUp(); clear('level', n < 3); updateClock(); updateHud(); }
 function rollOut(id) { if (level() === 1) { visit(id); return Promise.resolve(); } if (plan.state.open) plan.close(true); if (sc !== 'room' || view !== 'mat') goTo('mat'); lsSet('mat', id); closing.check(); setTimeout(() => closing.check(), 50); return mats.open(id).then(() => { bar2(); mats.windows(); }); }
+const homeOf = (id) => mats.ids().find((x) => x !== id && (P.room(x)?.mat?.parts || []).includes(id));
 function rollUp() { lsSet('mat', ''); if (view === 'mat') goTo('bench'); return mats.close(); }
 zone('bench', bench);
 
@@ -586,7 +534,9 @@ const V = {
   wall: { pos: [0.1, 1.95, -0.3], at: [0.1, 1.95, -3], fov: 50, w: 2.5 },
   board: { pos: [0.9, 1.62, -0.55], at: [3.1, 1.62, -0.55], fov: 46, w: 2.72 },
   shelf: { pos: [-1.1, 1.44, -2.1], at: [-3.1, 1.4, -2.1], fov: 63, w: 1.7 },
-  plan: { pos: [BX - 0.26, BTOP + 1.42, BZ + 0.265], at: [BX - 0.26, BTOP, BZ + 0.03], fov: 37, w: 1.84 }, // almost straight down: DiagramApp fills the screen and still lies on the bench
+  plan: { pos: [BX - 0.26, BTOP + 1.42, BZ + 0.265], at: [BX - 0.26, BTOP, BZ + 0.03], fov: 37, w: 1.84 }, // almost straight down: The diagram app fills the screen and still lies on the bench
+  flip: { pos: [BX - 0.02, Y + 0.5, BZ + 1.36], at: [BX - 0.02, Y + 0.2, BZ + 0.1], fov: 40, w: 1.05 },
+  today: { pos: [BX + 0.84 - 0.29, Y + 0.45, BZ - 0.2 + 0.84], at: [BX + 0.84 + 0.01, Y + 0.115, BZ - 0.2], fov: 34, w: 0.7 },
   clock: { pos: [BX - 0.98 + 0.085, Y + 0.33, BZ + 0.62], at: [BX - 0.98, Y + 0.2, BZ - 0.325], fov: 34, w: 0.5 },
   card: { pos: [BX + 0.0, 1.64, -0.46], at: [BX - 0.03, 1.0, -1.72], fov: 48, w: 1.5 },
   mat: { pos: [BX - 0.02, 2.14, -0.5], at: [BX - 0.02, 0.9, -1.535], fov: 42, w: 1.86 },
@@ -597,7 +547,7 @@ const V = {
   lava: { pos: [-1.98, 1.42, -0.86], at: [SX, 1.29, SZ + 0.6], fov: 34, w: 0.42 },
   kick: { pos: [0.1, 1.35, 3.5], at: [0.1, 1.3, -3], fov: 50, w: 3.4 },
 };
-const ZONES = ['shelf', 'wall', 'bench', 'board']; const PARENT = { plan: 'bench', clock: 'bench', card: 'bench', mat: 'bench', letter: 'bench', radio: 'bench', parcel: 'bench', tag: 'wall', lava: 'shelf', kick: 'shelf' }; const PASSING = ['plan', 'kick', 'place', 'card', 'mat', 'letter', 'radio', 'parcel', 'tag']; // places Muri doesn't open on next time
+const ZONES = ['shelf', 'wall', 'bench', 'board']; const PARENT = { plan: 'bench', clock: 'bench', today: 'bench', flip: 'bench', card: 'bench', mat: 'bench', letter: 'bench', radio: 'bench', parcel: 'bench', tag: 'wall', lava: 'shelf', kick: 'shelf' }; const PASSING = ['flip', 'plan', 'kick', 'place', 'card', 'mat', 'letter', 'radio', 'parcel', 'tag']; // places Muri doesn't open on next time
 function solve(name) {
   const a = innerWidth / innerHeight, v = name === 'bench' && a < 0.8 ? { ...V.bench, pos: [BX - 0.03, 2.02, -0.12], at: [BX - 0.03, 0.86, -1.62], w: 2.5 } : V[name]; const pos = new THREE.Vector3(...v.pos), at = new THREE.Vector3(...v.at); const dir = pos.clone().sub(at); let dist = dir.length(); dir.normalize(); const need = (d) => (2 * Math.atan(v.w / 2 / d / a) * 180) / Math.PI; let fov = Math.max(v.fov, need(dist)); const cap = Math.max(v.fov, 64);
   if (fov > cap) { dist = v.w / 2 / a / Math.tan((cap * Math.PI) / 360); pos.copy(at).addScaledVector(dir, dist); pos.set(Math.max(-2.9, Math.min(2.9, pos.x)), Math.min(2.6, pos.y), Math.min(5.4, pos.z)); fov = Math.min(88, Math.max(cap, need(pos.distanceTo(at)))); } return { pos, at, fov };
@@ -620,7 +570,7 @@ function crossfade(swap) { // freeze the last frame over the page, change scenes
 }
 function goTo(name, o = {}) {
   if (name === 'inbox') return goInbox(); if (!known(name) && name !== 'place') return; if (name === view && name !== 'place' && !o.force && started) return;
-  const from = view, toHouse = name === 'house' || name === 'place'; if (name !== 'room') closePickup();
+  const from = view, toHouse = name === 'house' || name === 'place'; if (name !== 'room') closePickup(); if (from === 'wall' && name !== 'wall') wall.leave(); if (from === 'flip' && name !== 'flip') flip.close();
   if (from === 'kick' && name !== 'kick') game.stop(); if (from === 'plan' && name !== 'plan' && plan.state.open) plan.close(true); if (from === 'letter' && name !== 'letter') letters.close(); if (!toHouse && sheetOpen() && name !== 'shelf') closeSheet(true); if (name === 'house' && sheetOpen()) closeSheet(true);
   if (toHouse) buildHouse(); view = name; if (!toHouse) house.liftTo('studio'); if (!PASSING.includes(name)) lsSet('view', name); hoverZone = null; tip.style.opacity = 0;
   try { history.replaceState(null, '', '#' + (name === 'place' ? 'house' : name)); } catch (e) { /* sandboxed */ }
@@ -663,13 +613,16 @@ function placeOverlay(settled) {
 }
 
 /* ---------------- whiteboard: your board, or a deck played on it ---------------- */
-const deckFrame = $('#deckframe'); let deckLoaded = false, deckMode = lsGet('deckMode', false); const wbCorner = new THREE.Vector3();
+const slide = { t: null, url: lsGet('deckSnap', ''), pos: lsGet('deckPos', null) }; const deckFrame = $('#deckframe'); let deckLoaded = false, deckMode = lsGet('deckMode', false); const wbCorner = new THREE.Vector3();
 function boardRect() { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { wbCorner.set(x * 1.3, y * 0.75, 0.013); wb.localToWorld(wbCorner); const p = project(wbCorner); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }
 function placeBoard(settled) {
   const on = settled && view === 'board'; const deck = on && deckMode; deckFrame.classList.toggle('on', deck); deckBar(deck); wboard.place(on && !deck ? boardRect() : null, on && !deck); document.body.classList.toggle('ondeck', deck);
   if (!deck) return; if (!deckLoaded) { deckLoaded = true; loadDeck(deckFrame); } const r = boardRect(); if (narrow()) { const h = innerWidth * 0.66; Object.assign(deckFrame.style, { left: 0, top: (innerHeight - h) / 2 - 20 + 'px', width: innerWidth + 'px', height: h + 'px' }); } else Object.assign(deckFrame.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
 }
-function setDeck(on, id) { deckMode = on; lsSet('deckMode', on); if (on && id) { deckLoaded = true; loadDeck(deckFrame, id); } if (view !== 'board') goTo('board'); kick(); }
+// the slide you left on the board stays on the board: the deck sends a picture of itself each time it settles
+function showOnBoard() { const want = deckMode && slide.t ? slide.t : wboard.texture; if (wbSurface.material.map === want) return; const first = !wbSurface.material.map; wbSurface.material.map = want; if (first) wbSurface.material.needsUpdate = true; kick(); }
+function takeSlide(url, pos) { slide.url = url; if (pos) { slide.pos = pos; lsSet('deckPos', pos); } if (!lsSet('deckSnap', url)) lsSet('deckSnap', ''); const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); if (slide.t) slide.t.dispose(); slide.t = new THREE.CanvasTexture(c); slide.t.colorSpace = THREE.SRGBColorSpace; slide.t.anisotropy = aniso; showOnBoard(); }; i.src = url; }
+function setDeck(on, id) { if (id && id !== lsGet('deck', 'live')) { slide.pos = null; lsSet('deckPos', null); } deckMode = on; showOnBoard(); lsSet('deckMode', on); if (on && id) { deckLoaded = true; loadDeck(deckFrame, id); } if (view !== 'board') goTo('board'); kick(); }
 
 /* ---------------- animations: mode switch ---------------- */
 const anims = [];
@@ -712,10 +665,10 @@ const clearBench = (on) => clear('plan', on);
 const plan = createPlan({ group: bench, at: { x: BX - 1.09, y: Y + 0.0015, z: BZ + 0.02 }, mats: M, animate, project, kick, shadows: () => shadowsDirty(), hooks: { clear: clearBench, toast: (a, b) => toast(a, b), details: (b) => openBlueprint(b), opened: () => { if (view !== 'plan') goTo('plan'); }, closed: () => { if (view === 'plan') goTo('bench'); }, turned: () => rollOf(), changed: () => { updateRack(); rollOf(); if (sheetOpen()) refreshSheet(); } } });
 addEventListener('muri-flow', () => unrollPlan('all'));
 function rollOf() { const id = plan.state.open && !plan.state.home ? plan.state.bp?.id : ''; rollObjs.forEach((r) => { r.visible = r.userData.blueprint.id !== id; }); plan.rolled(rollObjs.find((r) => r.userData.blueprint.id === id) || null); kick(); }
-function unrollPlan(id) { const home = id === 'all' || !id, bp = home ? { id: '', title: 'DiagramApp', mermaid: '' } : bpById(id); if (!bp) return toast('That blueprint isn’t in the crate'); if (sheetOpen()) closeSheet(true); const start = () => plan.open(bp, rollObjs.find((r) => r.userData.blueprint.id === bp.id), home); if (plan.state.open) return start(); if (view === 'bench' && !tween) return start(); goTo('bench'); const wait = setInterval(() => { if (view !== 'bench') return clearInterval(wait); if (!tween && sc === 'room') { clearInterval(wait); start(); } }, 60); }
+function unrollPlan(id) { const home = id === 'all' || !id, bp = home ? { id: '', title: 'Diagrams', mermaid: '' } : bpById(id); if (!bp) return toast('That blueprint isn’t in the crate'); if (sheetOpen()) closeSheet(true); const start = () => plan.open(bp, rollObjs.find((r) => r.userData.blueprint.id === bp.id), home); if (plan.state.open) return start(); if (view === 'bench' && !tween) return start(); goTo('bench'); const wait = setInterval(() => { if (view !== 'bench') return clearInterval(wait); if (!tween && sc === 'room') { clearInterval(wait); start(); } }, 60); }
 const scoreEl = $('#score'); const game = keepUps(ball, BALL, { kick: () => shadowsDirty(), onScore: (s) => { scoreEl.classList.toggle('on', s.on); scoreEl.innerHTML = `<b>${s.n}</b><span>${s.over ? 'Down! Tap the ball to go again. Best ' + s.best : s.n ? 'Best ' + s.best : 'Tap the ball to keep it up'}</span>`; } });
 const wboard = createBoard({ narrow, hooks: { kick, toast: (a, b) => toast(a, b), gesture: (x, y, p) => gesture(x, y, p), decks: () => setDeck(true), leave: () => goTo('room') } });
-wbSurface.material.map = wboard.texture; wbSurface.material.needsUpdate = true;
+if (deckMode && slide.url) takeSlide(slide.url); showOnBoard();
 
 /* ---------------- timer bar and the countdown in the top bar ---------------- */
 const tbar = $('#tbar'); let tbarWas = '';
@@ -747,7 +700,7 @@ async function refresh(force) {
 }
 let mailWas = -1; function countMail() { const n = store.items.filter((i) => i.kind !== 'read').length; document.querySelectorAll('.inboxCount').forEach((e) => { e.textContent = n || ''; e.style.display = n ? 'grid' : 'none'; }); const l = P.leftOff().length; document.querySelectorAll('.leftCount').forEach((e) => { e.textContent = l || ''; e.style.display = l ? 'grid' : 'none'; }); if (mailCount() !== mailWas) { mailWas = mailCount(); if (houseUp) house.rebuild('ops'); } }
 const goInbox = () => { if (level() === 1) return toast('The inbox is put away', 'Settings, Look: choose a fair amount to bring it back.'); if (sc === 'house' || !store.items.length) return openInbox(); if (mats.state.id) rollUp(); letters.read(); };
-function roomsChanged(floor, light) { if (floor && houseUp) house.rebuild(floor); mats.refresh(); mats.redo(); updateProjects(openId()); countMail(); wboard.refresh(); if (light) renderer.shadowMap.needsUpdate = true; kick(); }
+function roomsChanged(floor, light) { updateClock(); if (floor && houseUp) house.rebuild(floor); mats.refresh(); mats.redo(); updateProjects(openId()); countMail(); wboard.refresh(); if (light) renderer.shadowMap.needsUpdate = true; kick(); }
 /* the left-off round: every room you left, one after another */
 let round = null; function startRound() { const list = P.leftOff().map((r) => r.id); if (!list.length) return toast('Nothing left off', 'Everything is running or finished.'); round = { list, i: 0 }; visit(list[0], { tour: { i: 0, n: list.length } }); }
 function tourNext() { if (!round) return closeSheet(); round.i++; while (round.i < round.list.length && !P.room(round.list[round.i])) round.i++; if (round.i >= round.list.length) { round = null; closeSheet(); return toast('That’s everything', 'You’ve looked at every project you left off.'); } visit(round.list[round.i], { tour: { i: round.i, n: round.list.length } }); }
@@ -755,7 +708,7 @@ const appHooks = {
   toast: (t, s) => toast(t, s), refresh: (f) => refresh(f), blocks: (m) => blocksFor(m), pickSlot: (it) => pickSlot(it),
   blockChanged: () => { paintBlocks(); updateClock(); shadowsDirty(); }, blocksChanged: () => { paintBlocks(); updateClock(); kick(); }, blueprintsChanged: () => { updateRack(); plan.repaint(); shadowsDirty(); },
   customChanged: () => { custom = getCustom(); applyMurals(); rug.visible = custom.rug !== false; if (houseUp) house.rebuild(); kick(); }, perfChanged: () => applyPerf(), lightChanged: () => tickLight(true), dayChanged: () => { closing.check(); syncFocus(); }, roomLook: () => (LINES ? 'lines' : 'real'), level, levelChanged: () => setLevel(), flowChanged: (look) => (look ? plan.look() : plan.reload()),
-  openSettings: (t) => openSettings(t), closePanels: () => closeAll(), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, newProject: () => newRoom(), unroll: (id) => unrollPlan(id), playDeck: (id) => setDeck(true, id), myBoard: () => setDeck(false), openBoard: (id) => wboard.open(id), stick: (t) => wboard.addNote(t), openThing: (id) => openThing(id),
+  drawers: () => mats.ids(), drawersChanged: () => { mats.refresh(); updateProjects(); updateClock(); shadowsDirty(); }, modesChanged: () => modesChanged(), openSettings: (t) => openSettings(t), closePanels: () => closeAll(), go: (v) => goTo(v), visit: (id) => visit(id), round: startRound, newProject: () => newRoom(), unroll: (id) => unrollPlan(id), playDeck: (id) => setDeck(true, id), myBoard: () => setDeck(false), openBoard: (id) => wboard.open(id), stick: (t) => wboard.addNote(t), openThing: (id) => openThing(id),
   openBlockOf: (m, slot) => { if (m !== mode) switchMode(m); goTo('bench'); setTimeout(() => openBlock(blocksFor(m).find((b) => b.slot === slot), { x: innerWidth / 2, y: innerHeight / 2 }), sc === 'house' ? 2600 : 1400); },
   openBlueprint: (p) => unrollPlan(p.id), appCfg: () => appCfg, setAppCfg: async (patch) => { if (APP) appCfg = await APP.setConfig(patch); return appCfg; },
   refreshAppCfg: async () => { if (APP) { try { appCfg = await APP.getConfig(); } catch (e) { /* app busy */ } } return appCfg; },
@@ -763,8 +716,14 @@ const appHooks = {
 function saveThought(text) { const t = TH.add(text, mode); if (!t) return; refresh(true); if (sheetOpen()) refreshSheet(); toast(t.name ? 'Saved to ' + t.name : 'Saved to your inbox', t.text.slice(0, 60)); }
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
+  ({ go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
+/* ---------- today's three, and what each of the four boxes holds ---------- */
+function paper(html, ok, wide) { const el = $('#writer'); el.innerHTML = `<form class="${wide ? 'wide' : ''}">${html}</form>`; el.classList.add('on'); setTimeout(() => { const f = el.querySelector('input'); f?.focus(); f?.select(); }, 30); const shut = () => { el.classList.remove('on'); el.onclick = el.onkeydown = null; }; el.onclick = (e) => { if (e.target === el || e.target.closest('[data-w=no]')) shut(); }; el.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') shut(); if (e.key === 'Enter' && e.target.matches('input')) { const l = [...el.querySelectorAll('input')], n = l[l.indexOf(e.target) + 1]; if (n) { e.preventDefault(); n.focus(); } } }; el.querySelector('form').onsubmit = (e) => { e.preventDefault(); shut(); ok(el); }; }
+function writeToday() { if (level() === 1) return oneThing(); const l = DAY.today().items; paper(`<header><b>Three things for today</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><p class="wp">What isn’t ticked comes along to tomorrow.</p>${[0, 1, 2].map((i) => `<label>${['First', 'Then', 'And'][i]}<input id="d-${i}" maxlength="90" autocomplete="off" value="${escH(l[i]?.t || '')}"></label>`).join('')}<footer><button class="btn pri">Put it on the stand</button></footer>`, (el) => { DAY.setToday([0, 1, 2].map((i) => el.querySelector('#d-' + i).value)); updateClock(); bar2(); }); }
+function editBox(m) { const mine = lsGet('modes', {})[m] || {}, name = mine.label || MODE_INFO[m].label[0] + MODE_INFO[m].label.slice(1).toLowerCase(), bl = blocksFor(m), no = (b) => b.title === 'Empty slot' || b.state === 'done'; paper(`<header><b>What are you doing here?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><div class="two"><label>This box is called<input id="x-name" maxlength="10" autocomplete="off" value="${escH(name)}"></label><label>In a few words<input id="x-sub" maxlength="20" autocomplete="off" value="${escH(MODE_INFO[m].sub)}"></label></div>${bl.map((b, i) => `<div class="two"><label>${['First thing', 'Second thing', 'Third thing'][i]}<input id="x-t${i}" maxlength="60" autocomplete="off" value="${escH(no(b) ? '' : b.title)}"></label><label>Next step<input id="x-n${i}" maxlength="120" autocomplete="off" value="${escH(no(b) ? '' : b.next_action)}"></label></div>`).join('')}<footer><button class="btn pri">Keep it</button></footer>`, async (el) => {
+  const v = (id) => el.querySelector(id).value.trim(); saveMode(m, { label: v('#x-name'), sub: v('#x-sub') }); for (let i = 0; i < 3; i++) { const b = bl[i], t = v('#x-t' + i), n = v('#x-n' + i); if (!t && no(b)) continue; await saveBlock(t ? { ...b, title: t, next_action: n, ...(no(b) ? { org: '', state: 'running', progress: 0, detail: '', opens: [] } : {}) } : { ...b, org: '', title: 'Empty slot', next_action: 'Tap the lit key to write here', state: 'idle', progress: 0, detail: '', opens: [], blueprint: '' }).catch((e) => toast('Could not save', e.message)); } modesChanged(); toast('Kept', MODE_INFO[m].label); }, true); }
+function modesChanged() { MODES.forEach((m) => { keyTex[m].forEach((k) => k.dispose()); keyTex[m] = [keyCanvas(m, false), keyCanvas(m, true)]; }); keyObjs.forEach((k, i) => { k.userData.action.title = MODE_INFO[MODES[i]].label + ' mode'; }); paintKeys(); paintBlocks(); updateHud(); kick(); }
 function oneThing() { const was = lsGet('oneThing', ''); const el = $('#writer'); el.innerHTML = `<form><header><b>What’s the one thing?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><label>I want to finish<input id="s-0" autocomplete="off" maxlength="60" value="${escH(was)}"></label><footer>${was ? '<button type="button" class="lnk" data-w="done">It’s done</button>' : ''}<button class="btn pri">Put it on the bench</button></footer></form>`; el.classList.add('on'); setTimeout(() => $('#s-0').select(), 30); const shut = () => { el.classList.remove('on'); updateClock(); }; el.onclick = (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w === 'done') { lsSet('oneThing', ''); toast('Done', was); } if (w || e.target === el) shut(); }; el.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') shut(); }; el.querySelector('form').onsubmit = (e) => { e.preventDefault(); lsSet('oneThing', $('#s-0').value.trim()); shut(); }; }
 function setLook(v) { lsSet('room3d', v === 'lines' ? 'lines' : 'real'); try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } if (v !== 'lines' && appCfg.softGL) return APP.softGL(false); location.reload(); }
 function leftOff() { if (view !== 'room') goTo('room'); if (pickupOpen()) closePickup(); else openPickup(); }
@@ -772,24 +731,26 @@ initPickup({ toast: appHooks.toast, mat: (id) => rollOut(id), go: (v) => goTo(v)
 initPanels({ ...appHooks, mode: () => mode });
 initSettings({ ...appHooks, act, mode: (m) => { if (MODES.includes(m)) switchMode(m); }, desktopFiles: () => desktopFiles() });
 initDesktop({ ...appHooks, mode: () => mode });
-initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); deckMode = false; goTo('board'); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
+initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
   toBench: async (b) => { await saveBlock(b); closeSheet(true); if (mode !== b.mode) switchMode(b.mode); paintBlocks(); updateClock(); goTo('bench'); toast('On the bench', b.title); }, closed: (c) => { pullCase(null); round = null; if (view === 'place') { if (c.type === 'room') goTo('house'); } } });
 wirePanels(deckFrame);
 let appCfg = {};
 function pullCase(id) { caseObjs.forEach((o) => { const h = o.userData.home; const on = o.userData.thing === id; const x0 = o.position.x, x1 = h.x + (on ? 0.13 : 0), r0 = o.rotation.y, r1 = on ? 0.35 : 0; if (Math.abs(x0 - x1) > 0.001) animate(reduced() ? 1 : 380, (k) => { const e = backOut(k); o.position.x = x0 + (x1 - x0) * e; o.rotation.y = r0 + (r1 - r0) * e; }); }); }
-const BACKTO = { house: 'Room', room: '', place: 'House', plan: 'Bench', clock: 'Bench', card: 'Bench', mat: 'Bench', letter: 'Bench', radio: 'Bench', parcel: 'Bench', tag: 'Wall', lava: 'Shelf', kick: 'Shelf' };
+const BACKTO = { house: 'Room', room: '', place: 'House', plan: 'Bench', clock: 'Bench', today: 'Bench', flip: 'Back', card: 'Bench', mat: 'Bench', letter: 'Bench', radio: 'Bench', parcel: 'Bench', tag: 'Wall', lava: 'Shelf', kick: 'Shelf' };
 function updateHud() {
   const b = $('#back'), to = BACKTO[view] ?? 'Room'; b.style.display = to ? 'flex' : 'none'; b.querySelector('span').textContent = to; document.body.dataset.view = view; document.body.classList.toggle('narrow', narrow());
   $('#modechip').textContent = MODE_INFO[mode].label; $('#modechip').style.background = MODE_INFO[mode].color;
   if (view !== 'bench' && sc !== 'house') closeAll(); renderMusic(); renderTimer(); bar2(); if (started) clockTick(); scoreEl.classList.toggle('on', view === 'kick'); lamp.visible = view !== 'wall' && view !== 'kick';
   const near = PARENT[view] || (view === 'place' ? 'house' : view); document.querySelectorAll('#dock button').forEach((x) => x.classList.toggle('on', x.dataset.v === near || (x.dataset.v === 'room' && narrow() && near === 'wall') || (x.dataset.v === 'desktop' && desktopOpen())));
 }
-const goBack = () => (view === 'plan' ? plan.close() : goTo({ House: 'house', Room: 'room', Bench: 'bench', Shelf: 'shelf', Wall: 'wall' }[BACKTO[view] ?? 'Room']));
+const goBack = () => (view === 'plan' ? plan.close() : view === 'flip' ? goTo('mat') : goTo({ House: 'house', Room: 'room', Bench: 'bench', Shelf: 'shelf', Wall: 'wall' }[BACKTO[view] ?? 'Room']));
 /* one small bar for the place you're in: the mat, the radio, the parcel, the check-up */
 let report = null, update = null; const dbar = $('#dbar'); const short = (v) => String(v || '').replace(/\.0$/, '');
 function bar2() {
   const B = (a, l, p) => `<button class="pb${p ? ' pri' : ''}" data-a="${a}">${l}</button>`; let h = '';
-  if (view === 'mat' && mats.state.id) h = `<b>${escH(P.room(mats.state.id)?.name || '')}</b>` + B('more', 'More') + B('roll', 'Roll it up');
+  if (view === 'mat' && mats.state.id) h = `<b>${escH(P.room(mats.state.id)?.name || '')}</b>` + (homeOf(mats.state.id) ? B('upto', 'All of ' + escH(P.room(homeOf(mats.state.id)).name), 1) : '') + B('more', 'More') + B('roll', 'Roll it up');
+  if (view === 'flip' && flip.state.on) h = B('f-prev', '‹') + `<b>${escH(flip.current()?.t || '')}</b>` + B('f-next', '›') + B('f-open', 'Open it', 1);
+  if (view === 'wall') h = wall.bar(B); if (view === 'today') h = `<b>Today</b>` + B('t-write', todayList().length ? 'Change the list' : 'Write today', 1) + (DAY.first() ? B('t-focus', '50 minutes on the first') : '');
   if (view === 'radio') { const s = radio.state; h = `<b>${escH(radio.say())}</b>` + (APP?.volume || !APP ? B('mute', s.m ? 'Unmute' : 'Mute') : '') + (APP?.panel ? B('wifi', 'Wi-Fi') + B('battery', 'Battery') : ''); }
   if (view === 'parcel' && update) h = update.next ? `<b>Muri ${short(update.next.version)}</b>` + B('install', 'Open it', 1) + B('later', 'Later') : update.old ? `<b>You’re on Muri ${short(update.now)}</b>` + B('goback', 'Go back to ' + short(update.old.version)) + B('keepnew', 'Throw the old one away') : '';
   if (view === 'tag' && report) { const bad = report.rows.filter((q) => q.ok === false); h = `<b>${bad.length ? escH(bad[0].t + (bad[0].s ? ': ' + bad[0].s : '')) : 'Everything works'}</b>` + B('again', 'Check again', 1); }
@@ -797,7 +758,7 @@ function bar2() {
   dbar.innerHTML = h; dbar.classList.toggle('on', !!h); document.body.classList.toggle('barred', !!h);
 }
 dbar.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return; if (a === 'more') return openRoom(mats.state.id); if (a === 'roll') return rollUp(); if (a === 'stoptimer') return clock.stop();
+  const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return; if (view === 'wall') return wall.act(a); if (a === 'f-prev') return flip.step(-1); if (a === 'f-next') return flip.step(1); if (a === 'f-open') return launch(flip.current().to); if (a === 'upto') return rollOut(homeOf(mats.state.id)); if (a === 't-write') return writeToday(); if (a === 't-focus') { clock.set(50, DAY.first()?.t || 'Focus'); return; } if (a === 'more') return openRoom(mats.state.id); if (a === 'roll') return rollUp(); if (a === 'stoptimer') return clock.stop();
   if (a === 'mute') { const m = !radio.state.m; radio.set({ m }); if (APP?.mute) APP.mute(m); else MU.volume(m ? 0 : radio.state.v); return bar2(); } if (a === 'wifi' || a === 'battery') return APP.panel(a);
   if (a === 'again') { b.textContent = 'Checking…'; await APP.checkup(true); return; } if (a === 'later') { goTo('room'); return toast('Kept for later', 'The parcel stays on the stool.'); } if (a === 'keepnew') { update = await APP.keepNew(); return goTo('room'); }
   if (a === 'install' || a === 'goback') { if (b.dataset.sure !== '1' && a === 'goback') { b.dataset.sure = '1'; b.textContent = 'Tap again to go back'; return; } b.textContent = a === 'install' ? 'Opening…' : 'Going back…'; b.disabled = true; const x = a === 'install' ? await APP.install() : await APP.goBack(); if (!x.ok) { toast('Not changed', x.error); bar2(); } else toast('Muri starts again now', a === 'install' ? 'Your room and notes stay as they are.' : ''); }
@@ -813,10 +774,12 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && view === 'board') { e.preventDefault(); return wboard.undo(); }
   if (e.key === '/') { e.preventDefault(); return openPalette(); }
   if (e.key === ',' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return openSettings(); } if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape') { if (pickupOpen()) closePickup(); else if (document.querySelector('.panel.on')) closeAll(); else if (desktopOpen()) closeDesktop(); else if (view === 'plan' && plan.state.full) plan.full(false); else if (sheetOpen()) closeSheet(); else if (wboard.state.full && !narrow()) wboard.setFull(false); else if (view !== 'room') goBack(); return; }
+  if (e.key === 'Escape') { if (pickupOpen()) closePickup(); else if (document.querySelector('.panel.on')) closeAll(); else if (desktopOpen()) closeDesktop(); else if (view === 'plan' && plan.state.full) plan.full(false); else if (sheetOpen()) closeSheet(); else if (wboard.state.full && !narrow()) wboard.setFull(false); else if (view === 'wall' && wall.selected()) wall.act('w-done'); else if (view !== 'room') goBack(); return; }
+  if (view === 'wall' && wall.selected()) { const k = { Delete: 'w-down', Backspace: 'w-down', '+': 'w-big', '=': 'w-big', '-': 'w-small', Enter: 'w-done' }[e.key]; if (k) { e.preventDefault(); return wall.act(k); } }
   const c = e.key.toLowerCase(); if (c === 'd' && APP) return toggleDesktop(); if (c === 'l') return leftOff(); if (c === 'n') { e.preventDefault(); return openPalette('note'); } if (c === 'm') return MU.toggle();
   if (view === 'kick' && e.key === ' ') { e.preventDefault(); return; }
-  if (e.key.startsWith('Arrow')) { e.preventDefault(); if (view === 'place') return neighbour(e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); return { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => zoomStep(1), ArrowDown: () => zoomStep(-1) }[e.key](); }
+  if (view === 'flip' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return launch(flip.current().to); }
+  if (e.key.startsWith('Arrow')) { e.preventDefault(); if (view === 'flip' && /Left|Right/.test(e.key)) return flip.step(e.key === 'ArrowLeft' ? -1 : 1); if (view === 'place') return neighbour(e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); return { ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => zoomStep(1), ArrowDown: () => zoomStep(-1) }[e.key](); }
   if (c === 'w' && wins.ready()) return wins.open(); const k = { 1: 'room', 2: 'shelf', 3: 'wall', 4: 'bench', 5: 'board' }[e.key]; if (k) goTo(k);
   const m = { b: 'build', s: 'sell', c: 'create', o: 'ops' }[c]; if (m) switchMode(m);
 });
@@ -847,6 +810,11 @@ function tapHouse(c) {
 }
 function newRoom(floor = 'build') { const id = P.newId('r'); P.saveRoom({ id, floor, name: 'New project', state: 'on', next: '', left: '', trail: [], links: [], bp: '', order: Date.now() }); roomsChanged(floor, true); visit(id); setTimeout(() => { const n = $('#r-name'); n?.focus(); n?.select(); }, 60); }
 canvas.addEventListener('pointerdown', (e) => { if (view === 'kick' && !tween) game.hit(aim(e.clientX, e.clientY).ray); });
+let flipped = false; canvas.addEventListener('pointerdown', (e) => { flipped = false; if (view === 'flip' && !tween && !e.button) flip.down(e.clientX); }); canvas.addEventListener('pointermove', (e) => { if (view === 'flip') flip.move(e.clientX); }); const flipUp = () => { if (flip.up()) flipped = true; }; addEventListener('pointerup', flipUp); addEventListener('pointercancel', flipUp);
+// on the aspirations board: drag a picture to move it, tap it to pick it up
+canvas.addEventListener('pointerdown', (e) => { if (view !== 'wall' || tween || e.button) return; if (wall.down(e)) try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* gone */ } });
+canvas.addEventListener('pointermove', (e) => { if (view === 'wall') { if (wall.move(e)) canvas.style.cursor = 'grabbing'; else if (!tween && !PHONE && wall.under(e)) { canvas.style.cursor = 'grab'; showTip('Drag to move, tap to change', e); } } });
+const wallUp = () => { if (wall.up()) canvas.style.cursor = 'grab'; }; canvas.addEventListener('pointerup', wallUp); canvas.addEventListener('pointercancel', wallUp);
 // the radio's knob turns; a page on the mat lifts while you hold it
 canvas.addEventListener('pointerdown', (e) => {
   if (tween || e.button || sc !== 'room') return;
@@ -860,13 +828,14 @@ canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
   if (tween || moved || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
   if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
   if (view === 'room') { const o = parcel.object(); if (o && pick(e.clientX, e.clientY, [o])) return goTo('parcel'); const h = pickZone(e.clientX, e.clientY); if (!h) return pickupOpen() ? closePickup() : undefined; if (h.object === ball) return goTo('kick'); return goTo(h.object.userData.zone); }
-  if (view === 'kick') return; const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object);
+  if (view === 'flip') { if (flipped) { flipped = false; return; } const q = pick(e.clientX, e.clientY, flip.cards()), i = q?.object.userData.flip; if (i === undefined) return; return i === flip.state.at ? launch(flip.current().to) : flip.to(i); }
+  if (view === 'kick') return; if (view === 'wall' && wall.ate()) return; const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object);
   if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData; if (a === wins.root) return wins.open();
-  if (u.modeKey) return switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
+  if (u.modeKey) return u.modeKey === mode ? editBox(mode) : switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(u.local ? a.worldToLocal(h.point.clone()) : null); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
   if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
   if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
   if (u.level) return start.pick(u.level); if (a === stand && level() === 1) return oneThing();
-  if (a === stand) { if (clock.running()) { clock.stop(); return toast('Timer stopped'); } clock.set(50, 'Focus'); return toast('Focus started', '50 minutes on the clock.'); } if (a === clock.group) return view === 'clock' ? undefined : goTo('clock');
+  if (a === stand) { if (view !== 'today') return goTo('today'); const w = day.partOf(h.object); if (w === 'date' || !todayList()[w]) return writeToday(); const it = day.tick(w); if (it?.done) { const l = DAY.today().items; toast(l.every((q) => q.done) ? 'All done for today' : 'Done', l.every((q) => q.done) ? 'The bead for today is green.' : it.t); } return bar2(); } if (a === clock.group) return view === 'clock' ? undefined : goTo('clock');
   if (u.project) return visit(u.project);
   const target = getShelf()[u.action.title]; if (target) { openTarget(target).then((x) => toast(x.ok ? 'Opening ' + u.action.title : 'Not opened', x.ok ? '' : x.msg)); return; }
   openSettings('shelf'); toast('Choose what “' + u.action.title + '” opens');
@@ -880,16 +849,6 @@ function toast(t, s = '') { if (focusHolds.has(t) && focus.hold(t, s)) return; c
 /* ---------------- photo drop ---------------- */
 function saveLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
 function fetchStored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function applyImage(meshObj, src) {
-  const img = new Image(); img.onload = () => {
-    const c = document.createElement('canvas'); const g = meshObj.geometry.parameters; const aspect = g.width / g.height; const ctx = c.getContext('2d');
-    let sw = img.width, sh = img.height; if (sw / sh > aspect) sw = sh * aspect; else sh = sw / aspect; // cover-crop to the frame's aspect
-    c.width = 640; c.height = Math.round(640 / aspect); ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
-    meshObj.material = meshObj.material.clone(); meshObj.material.map = t; meshObj.material.needsUpdate = true;
-    saveLocal('muri.photo.' + meshObj.userData.photoId, c.toDataURL('image/jpeg', 0.85)); kick();
-  }; img.src = src;
-}
 addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dropping'); });
 addEventListener('dragleave', () => document.body.classList.remove('dropping'));
 addEventListener('drop', async (e) => {
@@ -901,23 +860,23 @@ addEventListener('drop', async (e) => {
     let id = e.target.closest?.('#sheet') ? openId() : null; if (!id && e.target === canvas && projObjs.length) { let o = pick(e.clientX, e.clientY, projObjs)?.object; while (o && !o.userData.project) o = o.parent; id = o?.userData.project; }
     const r = id && P.room(id); if (r) { const x = await APP.houseDrop(P.floorOf(r.floor).name, r.name, all.map((f) => APP.pathFor(f)).filter(Boolean)); toast(x.copied ? 'Copied into ' + r.name : 'Nothing copied', x.copied ? x.copied + ' item' + (x.copied > 1 ? 's' : '') : x.error || ''); return openRoom(r.id); }
   }
-  const h = !onDrawer && sc === 'room' && img && all.length === 1 && e.target === canvas ? pick(e.clientX, e.clientY, photos) : null;
-  if (h) { const r = new FileReader(); r.onload = () => applyImage(h.object, r.result); r.readAsDataURL(img); return; }
+  if (!onDrawer && sc === 'room' && img && e.target === canvas && view === 'wall') { // on a picture it takes its place, on the cork it's pinned there
+    const at = wall.under(e), w = wall.where(e); try { for (const f of all.filter((x) => x.type.startsWith('image/')).slice(0, 6)) { const u = await readFile(f); if (at && all.length === 1) await wall.onto(at, u); else await wall.addPicture(u, all.length === 1 ? w : null); } } catch (x) { toast('Not added', x.message); } return; }
   if (APP) { const res = await APP.dropToDesktop(all.map((f) => APP.pathFor(f)).filter(Boolean)); toast(res.copied ? 'Copied to your Desktop' : 'Nothing copied', res.copied ? res.copied + ' item' + (res.copied > 1 ? 's' : '') : 'It may already be on the Desktop.'); openDesktop(); return; }
-  toast('Drop photos on a frame', 'Go to the wall and drop the photo on a frame or polaroid.');
+  if (img) goTo('wall'); toast('Drop pictures on the board', 'Drop one on the cork to pin it, or on a picture to swap it.');
 });
-document.body.dataset.drop = APP ? 'Drop on a project to keep it there · on a frame for a photo · anywhere else for the Desktop' : 'Drop on a frame or polaroid';
+document.body.dataset.drop = APP ? 'Drop on a project to keep it there · on the aspirations board to pin it · anywhere else for the Desktop' : 'Drop on the aspirations board to pin it';
 canvas.addEventListener('contextmenu', (e) => { if (!APP) return; e.preventDefault(); APP.roomMenu(); });
 
 /* ---------------- gestures: swipe sideways to walk, swipe or pinch to zoom ---------------- */
 // Left to right as you face the back wall. A touchpad swipe, a mouse wheel, a touchscreen drag and the arrow keys all work.
 const G = { x: 0, y: 0, last: 0, lock: 0 }; const G_TH = 100;
 const UP = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(), rightV = new THREE.Vector3();
-const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbox.on, #blueprint.on, #aideck.on, #slot.on');
+const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbox.on, #blueprint.on, #aideck.on, #slot.on, #gallery.on, #writer.on');
 function gesture(dx, dy, pinch) {
   const now = performance.now();
   if (now < G.lock) { G.lock = Math.max(G.lock, now + 220); return; } // let one swipe's momentum die out: one swipe, one jump
-  if (modalOpen() || dialing || knobbing || wins.isOpen() || isPeeking() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
+  if (modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
   if (pinch) dy *= 5;
   if (Math.abs(dx) >= Math.abs(dy)) G.x += dx; else G.y += dy;
   G.last = now;
@@ -927,21 +886,22 @@ function gesture(dx, dy, pinch) {
 }
 function neighbour(dx, dy) { const c = house.cell(placeId); if (!c) return; const ok = (x) => !['new', 'more'].includes(x.r.special); if (dx) { const row = house.cells.filter((x) => x.floor === c.floor && ok(x)); const n = row[row.indexOf(c) + dx]; if (n && P.room(n.id) && !P.room(n.id).special) return visit(n.id, { house: 1 }); return; } const fl = P.FLOORS.map((f) => f.id); let i = fl.indexOf(c.floor) + dy; while (fl[i]) { const row = house.cells.filter((x) => x.floor === fl[i] && P.room(x.id) && !P.room(x.id).special); if (row.length) return visit(row.sort((a, b) => Math.abs(a.x0 - c.x0) - Math.abs(b.x0 - c.x0))[0].id, { house: 1 }); i += dy; } }
 function step(dir) {
+  if (view === 'flip') { flip.step(dir); G.lock = performance.now() + 260; return; }
   let to = null; if (view === 'place') { neighbour(dir, 0); to = 1; } else if (view !== 'house') { to = view === 'room' ? (dir > 0 ? 'board' : 'shelf') : ZONES[ZONES.indexOf(PARENT[view] || view) + dir]; if (to) goTo(to); }
   G.lock = performance.now() + (to ? 450 : 300);
 }
 function zoomStep(dir) {
-  let to = null; if (dir > 0) { if (view === 'house') { if (hoverCell && !PHONE) { tapHouse(hoverCell); to = 1; } else to = 'room'; } else if (view === 'room') to = hoverZone || 'bench'; } else if (view === 'place') { closeSheet(); to = 1; } else if (view !== 'house') { if (view === 'plan') { plan.close(); to = 1; } else if (view !== 'room') to = PARENT[view] || 'room'; }
+  let to = null; if (dir > 0) { if (view === 'house') { if (hoverCell && !PHONE) { tapHouse(hoverCell); to = 1; } else to = 'room'; } else if (view === 'room') to = hoverZone || 'bench'; } else if (view === 'place') { closeSheet(); to = 1; } else if (view !== 'house') { if (view === 'plan') { plan.close(); to = 1; } else if (view === 'flip') to = 'mat'; else if (view !== 'room') to = PARENT[view] || 'room'; }
   if (typeof to === 'string') goTo(to); G.lock = performance.now() + (to ? 500 : 300);
 }
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (view === 'radio') { radio.change(radio.state.v - Math.sign(e.deltaY) * 0.02); return bar2(); } const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; gesture(e.deltaX * k, e.deltaY * k, e.ctrlKey); }, { passive: false });
-addEventListener('message', (e) => { const d = e.data; if (e.source !== deckFrame.contentWindow || !d || d.room !== 'wheel') return; const k = d.mode === 1 ? 33 : 1; gesture(Number(d.dx) * k || 0, Number(d.dy) * k || 0, !!d.pinch); });
+addEventListener('message', (e) => { const d = e.data; if (e.source !== deckFrame.contentWindow || !d) return; if (d.room === 'snap' && typeof d.url === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(d.url)) return takeSlide(d.url, Array.isArray(d.pos) ? d.pos.map(Number) : null); if (d.room === 'ready') { if (slide.pos) deckFrame.contentWindow.postMessage({ room: 'go', pos: slide.pos }, '*'); return; } if (d.room !== 'wheel') return; const k = d.mode === 1 ? 33 : 1; gesture(Number(d.dx) * k || 0, Number(d.dy) * k || 0, !!d.pinch); });
 const touch = new Map(); let tPrev = null, tDist = 0, moved = false, downAt = null;
 const centroid = () => { let x = 0, y = 0; touch.forEach((p) => { x += p.x; y += p.y; }); return touch.size ? { x: x / touch.size, y: y / touch.size } : null; }; const spread = () => { const [a, b] = [...touch.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
 canvas.addEventListener('pointerdown', (e) => { moved = false; downAt = { x: e.clientX, y: e.clientY }; if (e.pointerType !== 'touch') return; touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); tPrev = centroid(); tDist = spread(); });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch' || !touch.has(e.pointerId)) return; if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 12) moved = true; if (view === 'kick') return;
-  touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); const c = centroid(); if (dialing) { tPrev = c; return; }
+  touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); const c = centroid(); if (dialing || wall.dragging() || view === 'flip') { tPrev = c; return; }
   if (touch.size === 2) { const d = spread(); if (tDist) gesture(0, (tDist - d) * 1.3, false); tDist = d; } else if (tPrev) gesture(-(c.x - tPrev.x) * 1.8, (view === 'house' ? -1 : 1) * -(c.y - tPrev.y) * 1.3, false);
   tPrev = c;
 });
@@ -949,7 +909,7 @@ const touchEnd = (e) => { touch.delete(e.pointerId); tPrev = centroid(); tDist =
 
 /* ---------------- loop (renders only when something changes) ---------------- */
 // While the camera or the blocks move, the costly passes (contact shadows, glow) pause; one full frame is drawn when it settles.
-let dirty = true, frames = 0, moving = false, wasMoving = false, lastT = 0, lavaT = 0;
+var dirty = true, frames = 0, moving = false, wasMoving = false, lastT = 0, lavaT = 0;
 function kick() { dirty = true; } let resting = false; // a program covers the whole screen: stop drawing until it's gone
 function shadowsDirty() { renderer.shadowMap.needsUpdate = true; kick(); }
 const look = new THREE.Vector3(); const off = new THREE.Vector3(); const shift = { x: 0, y: 0 };
@@ -1001,7 +961,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { up
 function topClock() { const d = new Date(); $('#clock').textContent = narrow() ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
 topClock(); setInterval(() => { topClock(); updateClock(); }, 20000); setInterval(() => tickLight(true), 300000);
 kv.on((key, v) => { // something changed on another device
-  if (fromSync(key, v)) { if (key === 'set-custom') appHooks.customChanged(); else if (key === 'set-light') tickLight(true); else if (key === 'set-closing') closing.check(); else refresh(true); return; }
+  if (fromSync(key, v)) { if (key === 'set-custom') appHooks.customChanged(); else if (key === 'set-modes') { loadModes(); modesChanged(); } else if (key === 'set-light') tickLight(true); else if (key === 'set-closing') closing.check(); else refresh(true); return; }
   if (key === 'thoughts') { refresh(true); if (sheetOpen()) refreshSheet(); } if (key === 'rooms') { refreshPickup(); if (houseUp) house.rebuild(); updateProjects(); countMail(); refreshSheet(); kick(); } if (key === 'things') updateCases();
 });
 async function boot(saved) {
@@ -1009,11 +969,10 @@ async function boot(saved) {
   document.body.classList.toggle('narrow', narrow()); lightRoom(dayNow()); ambGoal = amb; applyMurals(); rug.visible = custom.rug !== false; try { await refresh(true); } catch (e) { console.error('refresh failed', e.stack || e); } paintKeys(); updateProjects(); updateCases(); mats.refresh(); radio.set({ b: batt ? batt.level : 1, plug: batt ? batt.charging : true }); radio.paint(); batt?.addEventListener('levelchange', () => radio.set({ b: batt.level })); batt?.addEventListener('chargingchange', () => { radio.set({ plug: batt.charging }); }); clock.repaint(); clock.tick(false); lava.update(0.1, MU.levels(), 1 - amb); wboard.repaintTexture(); computeZoneBoxes(); countMail();
   const inHouse = view === 'house'; if (inHouse) buildHouse(); setScene(inHouse ? 'house' : 'room'); snap(goal(view)); started = true; updateHud(); shadowsDirty(); initPeek(); setLevel(); syncFocus(); const fresh = !chosen() && !SHOT, morning = !fresh && closing.morning(); if (fresh) { clear('start', true); (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { start.open(true); }, reduced() ? 100 : 1500)); } if (!fresh) { const m = lsGet('mat', ''); if (m && P.room(m) && !morning && !focus.state.on) mats.open(m); else closing.check(true); } setInterval(() => closing.check(), 60000);
   if (inHouse && !SHOT && !saved && !reduced()) house.intro(); if (view === 'room' && !SHOT && !saved && !reduced()) { const g = goal('room'); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.05, 0.9)), at: g.at, fov: g.fov }); (window.muriIntro?.opened || Promise.resolve()).then(() => { if (view === 'room' && !tween) fly(goal('room'), 1700); }); }
-  photos.forEach((p) => { const s = fetchStored('muri.photo.' + p.userData.photoId); if (s) applyImage(p, s); });
   try { renderer.setRenderTarget(composer.renderTarget1); await renderer.compileAsync(scene, camera); } catch (e) { /* compiled on first draw instead */ } renderer.setRenderTarget(null); // shaders build in the background, so the opening stays smooth
   if (morning && !SHOT && view === 'room') (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { if (view === 'room' && !sheetOpen() && !modalOpen()) goTo('card'); }, reduced() ? 200 : 2300));
   if (!SHOT && !saved && !fresh && !morning && level() > 1 && lsGet('leftCard', true) && !lsGet('mat', '')) (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { if (view === 'room' && !sheetOpen() && !modalOpen()) openPickup(); }, reduced() ? 200 : 1500));
-  requestAnimationFrame(frame); if (APP) wireApp(); kv.connect(); if (gmailOn()) loadGmail().then(() => refresh(true));
+  requestAnimationFrame(frame); if (APP) wireApp(); kv.connect(); if (setIn) (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => toast(setIn.error ? 'Your setup wasn’t used' : 'Your room is set up', setIn.error || `${setIn.rooms} projects, ${setIn.blueprints} blueprints. Anything you had set yourself is as you left it.`), 900)); if (gmailOn()) loadGmail().then(() => refresh(true));
   setInterval(() => { if (document.hidden) return; if (store.live) refresh(); }, 60000); setInterval(() => { if (!document.hidden && gmailOn()) loadGmail().then(() => refresh(true)); }, 300000);
 }
 let booted = false; const once = (s) => { if (booted) return; booted = true; boot(s); };
@@ -1026,12 +985,12 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
 if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook, pencil, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { act, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__house = { flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };
 window.muriHealth = Object.assign(() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return { frames, view, looks: perf.runs, lines: LINES, gpu: x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '', size: [innerWidth, innerHeight, devicePixelRatio], lost: gl.isContextLost(), windows: wins.list().length }; }, {
-  steps: () => ['room', 'bench', 'wall', 'shelf', 'board', 'mat', 'letter', 'radio', 'focus', 'card', 'tag', 'speed'],
+  steps: () => ['room', 'bench', 'today', 'wall', 'shelf', 'board', 'mat', 'letter', 'radio', 'focus', 'card', 'tag', 'speed'],
   async run(s) {
     const n = frames; if (s === 'mat') await rollOut(mats.ids()[0]); else if (s === 'letter') { rollUp(); await settle(100); if (!store.items.length) return 'nothing in the inbox'; letters.read(); } else if (s === 'focus') { clock.set(25, 'Check-up'); goTo('card'); await settle(200); } else if (s === 'card') { clock.stop(); await settle(200); goTo('card'); }
     else if (s === view) kick(); else if (s === 'speed') { const px = new Uint8Array(4), gl = renderer.getContext(); goTo('room'); await settle(100); const t = performance.now(); renderer.info.autoReset = false; for (let i = 0; i < 20; i++) { renderer.info.reset(); renderNow(); } renderer.info.autoReset = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Math.round((performance.now() - t) / 2) / 10 + ' ms a frame, ' + renderer.info.render.calls + ' draws'; } else goTo(s);

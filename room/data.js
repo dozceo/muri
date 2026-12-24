@@ -3,6 +3,7 @@
 // with your edits kept in this browser.
 
 import * as kv from './kv.js';
+import conf from './config.js';
 import { gmail, gmailOn } from './feeds.js';
 import * as TH from './thoughts.js';
 
@@ -13,6 +14,10 @@ export const MODE_INFO = {
   create: { label: 'CREATE', sub: 'shoot · cut', color: '#E0607E' },
   ops: { label: 'OPS', sub: 'plan · hire', color: '#C9A456' },
 };
+// The four boxes can carry your own names; what they are for stays the same underneath.
+const MODE_FIRST = JSON.parse(JSON.stringify(MODE_INFO));
+export function loadModes() { const s = lsGet('modes', {}); for (const m of MODES) { const o = s[m] || {}; Object.assign(MODE_INFO[m], MODE_FIRST[m], o.label ? { label: String(o.label).toUpperCase().slice(0, 10) } : {}, o.sub ? { sub: String(o.sub).slice(0, 20) } : {}); } }
+export function saveMode(m, patch) { lsSet('modes', { ...lsGet('modes', {}), [m]: { ...(lsGet('modes', {})[m] || {}), ...patch } }); loadModes(); }
 export const SOURCES = {
   whatsapp: { label: 'WhatsApp', color: '#25A366' },
   gmail: { label: 'Gmail', color: '#D6453A' },
@@ -30,10 +35,11 @@ export const KINDS = { reply: 'Reply', do: 'Do', read: 'Read' };
 const LS = 'muri.bench.';
 export function lsGet(k, d) { try { const v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 // These follow you between devices (see kv.js); the rest stay on this device.
-const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light'];
+const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes'];
 export function lsSet(k, v) { let ok = true; try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { ok = false; } if (SYNCED.includes(k)) kv.set('set-' + k, v); return ok; }
 export function fromSync(key, v) { if (!key.startsWith('set-')) return false; try { localStorage.setItem(LS + key.slice(4), JSON.stringify(v)); } catch (e) { /* full */ } return true; }
 
+loadModes();
 export const DEFAULT_API = ''; // an inbox service of your own, if you have one (see docs/INBOX.md)
 export function cfg() { return { api: DEFAULT_API, key: '', aiProvider: 'gemini', aiKey: '', aiModel: '', ...lsGet('cfg', {}) }; }
 export function saveCfg(c) { lsSet('cfg', c); }
@@ -65,13 +71,16 @@ const SAMPLE_BLOCKS = [
   B('ops', 2, 'HOME', 'Backups', 'Check last night', 'running', 0.75, 'nightly'),
   B('ops', 3, 'LETTERS', 'Letters', 'Nothing due', 'idle', 0, 'quiet'),
 ];
-export const DIAGRAM_APP = '%USERPROFILE%\\diagramapp\\index.html';
+export const DIAGRAMS = '%USERPROFILE%\\diagrams\\index.html';
 const SAMPLE_BLUEPRINTS = [
-  { id: 'b1', title: 'Order flow', project: 'Bakery Site', note: 'form, payment, kitchen', link: DIAGRAM_APP, mermaid: 'flowchart LR\n  A[Order form] --> B[Payment] --> C[Kitchen]\n  B --> D[Receipt]' },
-  { id: 'b2', title: 'Garden sensors', project: 'Garden App', note: 'soil, sun, water', link: DIAGRAM_APP, mermaid: 'flowchart LR\n  S[Soil] --> G[Garden App]\n  L[Light] --> G\n  G --> W[Water]' },
-  { id: 'b3', title: 'First call', project: 'Market Stall', note: 'call, sample, order', link: DIAGRAM_APP, mermaid: 'flowchart LR\n  C[Call] --> S[Sample] --> O[Order]' },
-  { id: 'b4', title: 'Bench inbox', project: 'Muri', note: 'collect, sort, tray, act', link: DIAGRAM_APP, mermaid: 'flowchart LR\n  M[Messages] --> I[Inbox]\n  E[Mail] --> I\n  I --> S[Sort] --> T[Tray]' },
+  { id: 'b1', title: 'Order flow', project: 'Bakery Site', note: 'form, payment, kitchen', link: DIAGRAMS, mermaid: 'flowchart LR\n  A[Order form] --> B[Payment] --> C[Kitchen]\n  B --> D[Receipt]' },
+  { id: 'b2', title: 'Garden sensors', project: 'Garden App', note: 'soil, sun, water', link: DIAGRAMS, mermaid: 'flowchart LR\n  S[Soil] --> G[Garden App]\n  L[Light] --> G\n  G --> W[Water]' },
+  { id: 'b3', title: 'First call', project: 'Market Stall', note: 'call, sample, order', link: DIAGRAMS, mermaid: 'flowchart LR\n  C[Call] --> S[Sample] --> O[Order]' },
+  { id: 'b4', title: 'Bench inbox', project: 'Muri', note: 'collect, sort, tray, act', link: DIAGRAMS, mermaid: 'flowchart LR\n  M[Messages] --> I[Inbox]\n  E[Mail] --> I\n  I --> S[Sort] --> T[Tray]' },
 ];
+
+export const sampleBlock = (key) => { const b = SAMPLE_BLOCKS.find((x) => x.mode + x.slot === key); return b ? { ...b } : null; };
+export const sampleBlueprint = (id) => (id ? SAMPLE_BLUEPRINTS.find((b) => b.id === id) || null : SAMPLE_BLUEPRINTS.map((b) => ({ ...b })));
 
 const state = { live: false, error: '', items: [], blocks: [], blueprints: [] };
 export const store = state;
@@ -94,7 +103,7 @@ export async function loadAll() {
     } catch (e) { state.error = String(e.message || e); }
   }
   state.live = false;
-  const samples = window.bench || gmailOn() ? [] : SAMPLE_ITEMS;
+  const samples = window.bench || conf.setup || gmailOn() ? [] : SAMPLE_ITEMS;
   state.sample = samples.length > 0;
   state.items = [...TH.asItems(), ...localItems(), ...gmail.items, ...samples].filter((i) => !done[i.id] || (done[i.id].until && done[i.id].until < Date.now())).map((i) => ({ ...i, status: 'new' }));
   const ob = lsGet('blocks', {});
@@ -181,7 +190,7 @@ export function resetAll() { try { Object.keys(localStorage).filter((k) => k.sta
 // Opens a folder, file, app or link: through the desktop app when it's running, otherwise links only.
 export const APP = typeof window !== 'undefined' && window.bench ? window.bench : null;
 export async function openTarget(t) {
-  if (/diagramapp[\\/](index|diagramapp)\.html$/i.test(String(t))) { dispatchEvent(new Event('muri-flow')); return { ok: true }; } // DiagramApp opens on the bench, not in a browser
+  if (/diagrams[\\/](index|diagrams)\.html$/i.test(String(t))) { dispatchEvent(new Event('muri-flow')); return { ok: true }; } // The diagram app opens on the bench, not in a browser
   if (!t) return { ok: false, msg: 'Nothing to open' };
   if (APP) { const r = await APP.open(t); return r?.ok ? { ok: true } : { ok: false, msg: r?.error || 'Could not open' }; }
   if (/^https?:\/\//.test(t)) { const a = document.createElement('a'); a.href = t; a.target = '_blank'; a.rel = 'noopener'; a.click(); return { ok: true }; }

@@ -1,5 +1,20 @@
 # What's new
 
+## 2.6
+- Drawers are yours: three or four of them, and they can stay put. Settings, Drawers
+- Three new rollouts. A company shows all its parts and what each needs next, studies show a notebook for each subject and the next exam, research shows where you are on the road and what you're asking
+- Go through many apps at once: tap the stack on the mat, swipe, and tap the front one to open it
+- The flat calendar is gone. Today is a stand with the date, three things you tick off with a peg, and a bead for each day of the week
+- Build, Sell, Create and Ops: tap the lit key to rename it and write what you're doing there
+- The aspirations board is yours to arrange. Drag, resize, turn and take down, and add pictures, SVG files, ready diagrams or words
+- The new whiteboard engine, with 3D marker figures. The slide you leave on the board stays there when you step back, also after a restart
+- Diagrams and pictures on your own whiteboard too
+- Side hustles stand first on the shelf
+
+## 2.5.1
+- Muri can be set up for you: put a setup.json in its data folder, and the drawers, projects, whiteboard and photos fill themselves
+- What you made yourself always stays, and a full copy is saved first
+
 ## 2.5
 - The windows line is gone. Your open windows are in a small card box on the bench
 - Tap the box, or press W, and every window comes up big, even with 20 open
@@ -26,5 +41,5 @@
 
 ## 2.2
 - The bench clock turns into a timer
-- The full DiagramApp on the bench
+- A full diagram app on the bench
 - Where you left off, shown first

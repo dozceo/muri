@@ -8,7 +8,7 @@ export function createFocus({ scene, camera, renderer, post, bench, tray, M, BX,
   const spot = new THREE.SpotLight(0xffc98a, 0, 3.4, 0.9, 0.75, 1.6); spot.position.set(BX - 0.24, Y + 0.4, BZ - 0.2); spot.target.position.set(BX - 0.13, Y, BZ + 0.02); spot.castShadow = !phone; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.01; spot.visible = false; scene.add(spot, spot.target);
   const S = { on: false, k: 0, held: [] }; let ready = false, sheet = null, pencil = null, turn = 0;
   async function warm() { // build its shaders first, so the room doesn't stop for a moment when the lamp comes on
-    if (ready || flat) return; ready = true; spot.visible = true; let p; try { renderer.setRenderTarget(post().renderTarget1); p = renderer.compileAsync(scene, camera); } catch (e) { p = null; } renderer.setRenderTarget(null); spot.visible = S.on; await p?.catch(() => {});
+    if (ready || flat) return; ready = true; spot.visible = true; let p; try { renderer.setRenderTarget(post().renderTarget1); p = renderer.compileAsync(scene, camera); } catch (e) { p = null; } renderer.setRenderTarget(null); spot.visible = S.on; await Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]); // if something on the bench changes meanwhile, don't wait for it
   }
   /* the lid */
   const lid = new THREE.Group(); lid.add(put(box(0.69, 0.016, 0.24, M.walnut, 0.005), 0, 0, 0), put(box(0.69, 0.056, 0.014, M.walnut, 0.003), 0, -0.032, 0.1165), put(mesh(new THREE.SphereGeometry(0.013, 24, 16), M.brass), 0, 0.02, 0)); lid.visible = false; tray.add(lid); let plate = null;

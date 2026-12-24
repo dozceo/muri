@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Muri — 3D desktop</title>
-<meta name="claude:search" content="A 3D room that works as a computer desktop, on a phone or a laptop. Blueprints unroll on the workbench and open DiagramApp on the paper. The whiteboard keeps what you draw and write, on as many boards as you like. Project boxes and binders on the shelf show where you stopped, beside a music-reactive lava lamp, game cases and a football to keep up. The light follows the time of day. Like a cosy game-style home screen or a 3D workspace launcher.">
+<meta name="claude:search" content="A 3D room that works as a computer desktop, on a phone or a laptop. Blueprints unroll on the workbench and open the diagram app on the paper. The whiteboard keeps what you draw and write, on as many boards as you like. Project boxes and binders on the shelf show where you stopped, beside a music-reactive lava lamp, game cases and a football to keep up. The light follows the time of day. Like a cosy game-style home screen or a 3D workspace launcher.">
 <style>
 @font-face{font-family:'Hand';src:url(fonts/patrick-hand-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Marker';src:url(fonts/permanent-marker-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'Space Grotesk';src:url(fonts/space-grotesk-latin-500-normal.woff2) format('woff2');font-weight:500}
 @font-face{font-family:'Space Grotesk';src:url(fonts/space-grotesk-latin-700-normal.woff2) format('woff2');font-weight:700}
 @font-face{font-family:'Archivo Black';src:url(fonts/archivo-black-latin-400-normal.woff2) format('woff2');font-weight:400}
@@ -197,7 +198,7 @@ output{font:700 12px 'JetBrains Mono';color:var(--ink)}
 /* small bars that belong to one place: blueprint, music */
 .pbar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:8px;max-width:calc(100vw - 20px);padding:6px 8px 6px 16px;border-radius:999px;background:rgba(29,39,48,.93);color:#fff;box-shadow:0 10px 30px rgba(20,30,40,.3)}
 .pbar.on{display:flex}.pbar b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.pb{border:0;border-radius:999px;background:rgba(255,255,255,.13);color:#fff;font:700 13px 'Space Grotesk';padding:0 14px;height:38px;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap}.pb:hover,.pb.on{background:rgba(255,255,255,.26)}.pb.pri{background:#fff;color:#1d2730}.pb:disabled{opacity:.6}
-body.barred #dock,body[data-view=letter] #dock,body[data-view=clock] #dock,body[data-view=plan] #dock,body[data-view=lava] #dock,body[data-view=kick] #dock{display:none}
+body.barred:not([data-view=wall]) #dock,body[data-view=letter] #dock,body[data-view=clock] #dock,body[data-view=plan] #dock,body[data-view=lava] #dock,body[data-view=kick] #dock{display:none}
 #flowframe{position:fixed;left:0;top:0;border:0;z-index:3;transform-origin:0 0;visibility:hidden;opacity:0;background:#1c4c8a;transition:opacity .35s}#flowframe.on{visibility:visible;opacity:1}
 body.planfull #bar,body.planfull #back{visibility:hidden}body.planfull #flowframe{z-index:8}body.planfull #planbar{z-index:9;left:0;right:0;top:0;bottom:auto;transform:none;max-width:none;border-radius:0;height:calc(46px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;justify-content:space-between;box-shadow:none}body.planfull.narrow #planbar{height:52px}
 #score{position:fixed;left:0;right:0;top:calc(54px + env(safe-area-inset-top));text-align:center;z-index:3;pointer-events:none;display:none;color:#1b1d22}#score.on{display:block}#score b{display:block;font:400 clamp(84px,17vh,170px)/1 'Archivo Black';text-shadow:0 2px 0 rgba(255,255,255,.7)}#score span{font-weight:700;font-size:16px;background:rgba(255,255,255,.8);padding:6px 14px;border-radius:999px}
@@ -267,6 +268,13 @@ body:not([data-level='3']) #modechip,body[data-level='1'] #dock :is([data-v=inbo
 input[type=color]{height:40px;padding:2px}
 button:focus-visible{outline:2px solid #2b5fd9;outline-offset:2px}
 @media (prefers-reduced-motion: reduce){#hover,.brk,#toast,#loading,#dock,#sheet,#sheet.on,#fade.out,#flowframe{transition:none}}
+body[data-view=wall] #dbar{bottom:calc(76px + env(safe-area-inset-bottom))}body[data-view=wall] #toast{bottom:calc(136px + env(safe-area-inset-bottom))}
+#gallery{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:rgba(20,26,36,.3)}#gallery.on{display:grid}.gal{width:min(900px,calc(100vw - 24px));max-height:calc(100dvh - 40px);overflow:auto;padding:18px 22px 20px;border-radius:18px;background:#fbfaf6;color:var(--ink);box-shadow:0 30px 70px rgba(20,26,36,.4)}
+.gal header{display:flex;align-items:center;justify-content:space-between}.gal header b{font:400 22px 'Archivo Black'}.gt{margin:10px 0 12px}.gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.gg button{border:0;padding:0 0 8px;border-radius:10px;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.08),0 6px 16px rgba(20,26,36,.08);cursor:pointer;overflow:hidden;font:700 14px 'Space Grotesk';color:var(--ink)}.gg canvas{display:block;width:100%;height:auto;margin-bottom:6px}.gg button:hover{outline:3px solid #2450cf}
+.gal form{margin-top:16px;border-top:1px solid rgba(0,0,0,.1);padding-top:12px}.gal label:not(.btn){display:block;font:500 14px 'Space Grotesk';color:var(--ink2);margin-top:8px}.gal textarea,.gal input:not([type=file]){display:block;width:100%;margin-top:4px;font:500 15px 'Space Grotesk';padding:9px 10px;border-radius:9px;border:1px solid rgba(0,0,0,.16);background:#fff;color:var(--ink)}.gal footer{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+#writer form.wide{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}#writer .two{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}#writer .wide input{font-size:34px}
+.matf{margin-top:14px;padding-top:4px;border-top:1px solid rgba(0,0,0,.09)}.matf textarea{min-height:0}.matf .tg{display:flex;align-items:center;gap:9px;margin-top:12px}.matf .tg input{width:20px;height:20px;flex:none}
+@media(max-width:760px){#writer .two{grid-template-columns:1fr}.gg{grid-template-columns:repeat(2,1fr)}.gal{padding:14px 14px 18px}}
 </style>
 </head>
 <body>
@@ -284,7 +292,7 @@ button:focus-visible{outline:2px solid #2b5fd9;outline-offset:2px}
 </nav>
 <div id="wboard"><canvas id="wbcanvas" aria-label="Whiteboard"></canvas><textarea id="wbedit" aria-label="Write on the board" spellcheck="false"></textarea></div>
 <div id="wbtools" role="toolbar" aria-label="Whiteboard tools"></div>
-<iframe id="flowframe" sandbox="allow-scripts allow-popups allow-modals allow-downloads" title="DiagramApp on the blueprint"></iframe>
+<iframe id="flowframe" sandbox="allow-scripts allow-popups allow-modals allow-downloads" title="The diagram app on the blueprint"></iframe>
 <div id="planbar" class="pbar" role="toolbar" aria-label="Blueprint"></div>
 <div id="tbar" class="pbar" role="toolbar" aria-label="Timer"></div>
 <div id="mbar" class="pbar" role="toolbar" aria-label="Music"></div>
@@ -306,6 +314,7 @@ button:focus-visible{outline:2px solid #2b5fd9;outline-offset:2px}
 <aside id="desk" aria-label="Desktop files"></aside>
 <aside id="pickup" aria-label="Where you left off"></aside>
 <div id="palette" role="dialog" aria-label="Search and launch"><div class="box pal"><div class="pq"><input id="pal-q" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Search or write"><button id="pal-save" class="mini">Save</button></div><ul id="pal-list" role="listbox"></ul><div id="pal-a" role="status" hidden></div></div></div>
+<div id="gallery"></div>
 <div id="aideck" class="panel glass" role="dialog" aria-label="New deck with AI"></div>
 <div id="tip"></div>
 <div id="toast" role="status"><b></b><span></span></div>
