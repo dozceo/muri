@@ -1,0 +1,18 @@
+// What moved in your project folders: how many files changed lately, the newest one, and commits. Names and dates only, never what's inside.
+// Runs in a thread of its own, slowly, so the room never waits for it.
+const { Worker, isMainThread, parentPort, workerData } = require('worker_threads'); const path = require('path'); const fs = require('fs');
+const SKIP = /^(node_modules|dist|build|out|coverage|venv|env|__pycache__|target|vendor|previous|updates|\.next|\.git|\$recycle\.bin|system volume information)$/i, NOISE = /^(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|thumbs\.db|desktop\.ini|\.ds_store)$|\.(log|tmp|lock|crdownload|part)$/i, SECRET = /(secret|credential|password|recovery|\.env|\.pem$|\.key$|account.?statement)/i;
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+async function look(dir, now) {
+  const out = { n7: 0, n14: 0, last: 0, file: '', c7: 0, c14: 0, commit: '' }; let seen = 0; const q = [[dir, 0]];
+  while (q.length && seen < 6000) { const [d, k] = q.shift(); let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { continue; } for (const e of es) { if (e.isSymbolicLink()) continue; if (e.isDirectory()) { if (k < 7 && !SKIP.test(e.name) && !e.name.startsWith('.')) q.push([path.join(d, e.name), k + 1]); continue; } if (e.name.startsWith('.') || NOISE.test(e.name)) continue; if (++seen > 6000) break; try { const m = fs.statSync(path.join(d, e.name)).mtimeMs, a = (now - m) / 864e5; if (a < 14) out.n14++; if (a < 7) out.n7++; if (m > out.last && m <= now + 6e4 && !SECRET.test(e.name)) { out.last = m; out.file = e.name; } } catch (x) { /* gone */ } } if (seen % 400 < es.length) await nap(8); }
+  for (const g of [path.join(dir, '.git')]) try { const l = fs.readFileSync(path.join(g, 'logs', 'HEAD'), 'utf8').trim().split('\n').slice(-400); for (const x of l) { const m = x.match(/> (\d+) [+-]\d+\tcommit[^:]*: (.*)$/); if (!m) continue; const a = (now - m[1] * 1000) / 864e5; if (a < 14) out.c14++; if (a < 7) out.c7++; out.commit = m[2].slice(0, 90); } } catch (e) { /* not a git folder */ }
+  return out;
+}
+function folders(root) { const out = []; const list = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP.test(e.name) && !/^older copies$/i.test(e.name)); } catch (e) { return []; } }; for (const a of list(root)) { const p = path.join(root, a.name); out.push(p); for (const b of list(p)) out.push(path.join(p, b.name)); if (out.length > 800) break; } return out; }
+if (!isMainThread) (async () => { const now = Date.now(), res = {}; for (const [id, dir] of workerData.dirs) { try { if (fs.statSync(dir).isDirectory()) res[id] = await look(dir, now); } catch (e) { /* the folder is gone */ } await nap(20); } parentPort.postMessage({ at: now, rooms: res, folders: workerData.root ? folders(workerData.root) : null }); })();
+let busy = null;
+module.exports = function activity(dirs, root) { // [[id, folder], …] and the folder where new projects appear
+  if (busy) return busy; const ok = (d) => typeof d === 'string' && path.isAbsolute(d) && d.length > 3 && !/^[A-Z]:\\?$/i.test(d);
+  busy = new Promise((res) => { let w; const end = (r) => { clearTimeout(t); busy = null; res(r); }, t = setTimeout(() => { w?.terminate(); end(null); }, 90000); try { w = new Worker(__filename, { workerData: { dirs: dirs.filter((x) => Array.isArray(x) && ok(x[1])).slice(0, 60).map(([a, b]) => [String(a), b]), root: ok(root) ? root : '' }, resourceLimits: { maxOldGenerationSizeMb: 160 } }); w.once('message', end); w.once('error', () => end(null)); } catch (e) { end(null); } }); return busy;
+};
