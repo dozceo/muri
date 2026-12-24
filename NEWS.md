@@ -1,5 +1,10 @@
 # What's new
 
+## 2.7
+- Boxes on the shelf can hold several projects. Open one and look through everything in it, held up in front of the shelf
+- The sales ledger: a book on the side of the bench. What you sell, the price, who it's for, how you say it, what to improve, and the money that came in. A red mark means a page needs work
+- Whiteboard decks can stand together in a set, such as a training for your team, and you can save a copy to send to anyone
+
 ## 2.6
 - Drawers are yours: three or four of them, and they can stay put. Settings, Drawers
 - Three new rollouts. A company shows all its parts and what each needs next, studies show a notebook for each subject and the next exam, research shows where you are on the road and what you're asking
