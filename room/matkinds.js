@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as P from './places.js';
 import { stackOf } from './flip.js';
+import { lsGet } from './data.js';
 import { std, mesh, box, cyl, put, group, pic, text, hand, round, fit, clip, wrap, own, card, SANS, BLACK, HAND } from './pieces.js';
 
 export const KINDS = { '': 'Its files and windows', company: 'A company: all its parts', study: 'Studies: subjects and exams', research: 'Research: where I am and what I ask' };
@@ -14,9 +15,10 @@ function company({ r, item, hooks, M }) { // one card for each part, in the colo
   const parts = list(r.mat.parts).map((id) => P.room(id)).filter(Boolean).slice(0, list(r.mat.gallery).length ? 7 : 8), n = (parts.length || 1) + (list(r.mat.gallery).length ? 1 : 0), cols = n > 4 ? 4 : n, w = 0.286, h = 0.156, zAt = (i) => -0.222 + Math.floor(i / 4) * 0.168;
   const gal = list(r.mat.gallery); if (gal.length) { const i = parts.length, st = stackOf(gal, M), g = group(st, put(card(0.2, 0.034, pic(1000, 170, (x, a, b) => { x.fillStyle = '#ffc531'; x.fillRect(0, 0, a, b); const z = fit(x, r.mat.galleryName || 'Go through them', '$px ' + BLACK, 96, a - 80, 40); text(x, r.mat.galleryName || 'Go through them', a / 2, b / 2 + z * 0.36, `${z}px ${BLACK}`, '#2b1c00', 'center'); }), 0.003), 0, 0.009, 0.077, 0, -0.03)); st.scale.setScalar(1.14); st.position.z = -0.006; item(g, -0.615 + (i % cols) * 0.3, zAt(i) - 0.012, 0, (r.mat.galleryName || 'Go through them') + ' · ' + gal.length, () => hooks.flip(r.id, g)); }
   if (!parts.length) return item(card(0.5, 0.16, pic(1500, 480, (x, a, b) => { x.fillStyle = '#fbf6ea'; x.fillRect(0, 0, a, b); text(x, 'Choose the parts', 70, 200, `120px ${BLACK}`, '#16202b'); text(x, 'Tap to pick which projects belong here', 70, 320, `700 62px ${SANS}`, '#6b6f75'); })), -0.42, -0.18, 0.02, 'Choose the parts', () => hooks.edit(r.id));
+  const mv = lsGet('moves', { rooms: {} }).rooms, busy = (q) => (mv[q.id]?.n7 || 0) + (mv[q.id]?.c7 || 0) * 4, most = parts.reduce((a, q) => (busy(q) > busy(a) ? q : a), parts[0]), hot = busy(most) >= 5 ? most.id : ''; // the part that moved most this week stands a little higher
   parts.forEach((q, i) => { const c = AREA[q.floor] || P.floorOf(q.floor).color, need = q.state === 'needs_you';
     const t = pic(1144, 624, (x, a, b) => { x.fillStyle = '#fbf6ea'; x.fillRect(0, 0, a, b); x.fillStyle = c; x.fillRect(0, 0, 34, b); const z = fit(x, q.name, '$px ' + BLACK, 128, a - 110 - (need ? 90 : 0), 56); text(x, q.name, 72, 156, `${z}px ${BLACK}`, '#16202b'); if (need) { x.fillStyle = '#ff7a10'; x.beginPath(); x.arc(a - 70, 108, 30, 0, 7); x.fill(); } let s = 98, ls; do { s -= 4; x.font = `500 ${s}px ${SANS}`; ls = wrap(x, q.next || q.left || 'No next step yet', a - 116, 4); } while (ls.length > 3 && s > 64); ls.forEach((l, k) => text(x, l, 72, 282 + k * s * 1.12, `500 ${s}px ${SANS}`, q.next ? '#363f49' : '#8b8f95')); if (ls.length < 3) text(x, P.floorOf(q.floor).name, 72, b - 44, `700 58px ${SANS}`, c); });
-    item(card(w, h, t, 0.004), -0.615 + (i % cols) * 0.3, zAt(i), ((i * 37) % 5 - 2) * 0.008, q.name + (q.next ? ' · ' + q.next : ''), () => hooks.part(q.id)); });
+    const cd = card(w, h, t, 0.004), top = hot === q.id ? group(put(box(w - 0.02, 0.014, h - 0.02, M.walnut, 0.003), 0, 0.007, 0), put(cd, 0, 0.0165, 0), put(card(0.1, 0.026, pic(700, 182, (x, a, b) => { x.fillStyle = '#1f9a5f'; x.fillRect(0, 0, a, b); text(x, 'MOVING', a / 2, b / 2 + 40, `112px ${BLACK}`, '#fff', 'center'); }), 0.002, 0x1f9a5f), w / 2 - 0.054, 0.0195, -h / 2 + 0.004, 0, -0.04)) : cd; item(top, -0.615 + (i % cols) * 0.3, zAt(i), ((i * 37) % 5 - 2) * 0.008, q.name + (q.next ? ' · ' + q.next : ''), () => hooks.part(q.id)); });
 }
 function study({ r, item, hooks }) { // a notebook for each subject, the next exam, and what's hard
   const m = r.mat, subs = list(m.subjects).slice(0, 6), cols = ['#2f6b4f', '#2450cf', '#c8302b', '#e0a11b', '#6b3fd4', '#1f8f9a'];
