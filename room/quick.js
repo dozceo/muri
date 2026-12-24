@@ -1,5 +1,6 @@
 // The small window that opens over any program: find something, or save a thought.
 import * as kv from './kv.js';
+import './dark.js';
 import { APP } from './data.js';
 import { createPalette } from './palette.js';
 import { claudeUrl } from './brain.js';

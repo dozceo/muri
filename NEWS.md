@@ -1,5 +1,8 @@
 # What's new
 
+## 3.0.2
+- Dark mode for everything: the room, every panel, the film desk, your books and the small search window. Settings, Look: light, dark, or the same as this computer. Or search for Dark mode
+
 ## 3.0.1
 - Your 3D model is small now, so it never stands in the way. Tiny, small, medium or as big as a chair: Settings, Look
 - On a phone it stays where you can see it

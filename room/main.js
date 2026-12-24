@@ -8,6 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { MODES, MODE_INFO, store, loadAll, blocksFor, saveBlock, saveMode, loadModes, bpById, counts, lsGet, lsSet, isConfigured, getCustom, getPerf, power, APP, PHONE, addLocalItem, openTarget, getShelf, cfg, fromSync } from './data.js';
 import { blockCanvas, drawBlock, keyCanvas, labelCanvas, sheetCanvas, tagCanvas, stateColor, cornerMural, wordsMural, quoteFrame, ready as canvasReady } from './canvases.js';
 import { initPanels, wirePanels, openInbox, renderInbox, openBlock, openBlueprint, pickSlot, closeAll, deckBar, loadDeck } from './panels.js';
+import { isDark, setLook as setTheme, onDark } from './dark.js';
 import { initSettings, openSettings, closeSettings, openPalette, closePalette } from './settings.js';
 import { initDesktop, openDesktop, closeDesktop, toggleDesktop, desktopFiles, isOpen as desktopOpen } from './desktop.js';
 import * as kv from './kv.js';
@@ -445,14 +446,14 @@ const murals = new THREE.Group(); room.add(murals);
 function decal(t, w, h) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: t, transparent: !LINES, ...(LINES ? { defines: { MURAL: '' } } : {}), roughness: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; return m; }
 function applyMurals() {
   murals.children.slice().forEach((m) => { murals.remove(m); m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose(); });
-  const H = RH - 0.1, LW = 1.88, BW = 1.78;
+  const H = RH - 0.1, LW = 1.88, BW = 1.78, light = (o) => { const n = parseInt(String(o.ink).slice(1), 16), l = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; return isDark() && !LINES && l < 0.45 ? { ...o, ink: '#efe9de' } : o; };
   if (custom.corner.on) {
     const t = cornerMural(custom.corner, LW, BW, H);
     murals.add(put(decal(t.left, LW, H), -RW / 2 + 0.004, 0.1 + H / 2, BACK + LW / 2, 0, Math.PI / 2));
     murals.add(put(decal(t.back, BW, H), -RW / 2 + BW / 2, 0.1 + H / 2, BACK + 0.004));
   }
-  if (custom.words.on) murals.add(put(decal(wordsMural(custom.words, 1.43, 2.2), 1.43, 2.2), 2.335, 1.6, BACK + 0.004));
-  if (custom.quote.on) { const w = 3.05, h = 1.94; murals.add(put(decal(quoteFrame(custom.quote, w, h, [0.345, 0.325, 2.41, 1.45]), w, h), 0.075, 2.83 - h / 2, BACK + 0.005)); }
+  if (custom.words.on) murals.add(put(decal(wordsMural(light(custom.words), 1.43, 2.2), 1.43, 2.2), 2.335, 1.6, BACK + 0.004));
+  if (custom.quote.on) { const w = 3.05, h = 1.94; murals.add(put(decal(quoteFrame(light(custom.quote), w, h, [0.345, 0.325, 2.41, 1.45]), w, h), 0.075, 2.83 - h / 2, BACK + 0.005)); }
   kick();
 }
 
@@ -536,7 +537,7 @@ function applyPerf() {
 /* ---------------- light that follows the clock ---------------- */
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dayAt = (h) => Math.min(smooth(5.5, 7.6, h), 1 - smooth(17.2, 19, h));
-function dayNow() { const q = new URLSearchParams(location.search).get('h'); const m = lsGet('light', 'clock'); if (m === 'day') return 1; if (m === 'night') return 0; const d = new Date(); return dayAt(q ? Number(q) : d.getHours() + d.getMinutes() / 60); }
+function dayNow() { const q = new URLSearchParams(location.search).get('h'); if (isDark()) return 0; const m = lsGet('light', 'clock'); if (m === 'day') return 1; if (m === 'night') return 0; const d = new Date(); return dayAt(q ? Number(q) : d.getHours() + d.getMinutes() / 60); }
 let amb = -1, ambGoal = 1; const C = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
 function lightRoom(d) {
   amb = d; if (LINES) { document.body.classList.toggle('nite', true); drawn.m.uniforms.night.value = Math.max(focus.state.k * 0.9, (1 - d) * 0.45); return kick(); } const dusk = Math.max(0, 1 - Math.abs(d - 0.45) / 0.45);
@@ -546,6 +547,7 @@ function lightRoom(d) {
   lampLight.intensity = 3.2 + 3.4 * (1 - d); lampLight.decay = 2 - 0.8 * (1 - d); // at night it reaches the walls without washing out what lies right under it
   lampLight.distance = 4.5 + 3 * (1 - d); M.bulb.emissiveIntensity = 6 + 5 * (1 - d); scene.background.copy(C(0x141a2a, 0xdde3e6, d)); focus.dim({ sun, lampLight, bulb: M.bulb, winLight, hemi, frontFill, scene, outside });
 }
+const veil = () => { if (LINES) return; const d = isDark(); renderer.toneMappingExposure = d ? 0.86 : 1; M.plaster.color.set(d ? 0x5b626c : 0xffffff); M.ceiling.color.set(d ? 0x474d55 : 0xf4f2ee); M.trim.color.set(d ? 0x5a616a : 0xf6f5f1); }; veil(); onDark(() => { veil(); applyMurals(); deckSlide(); tickLight(true); }); // dark mode: night outside, charcoal walls, light letters on them
 function tickLight(force) { const d = dayNow(); const party = MU.music.on && sc === 'room' ? 0.1 : 1; ambGoal = d * party; if (force) { lightRoom(ambGoal); if (houseUp) house.setDay(d); } kick(); }
 
 /* ---------------- the House ---------------- */
@@ -658,7 +660,8 @@ function placeBoard(settled) {
 }
 // the slide you left on the board stays on the board: the deck sends a picture of itself each time it settles
 function showOnBoard() { const want = deckMode && slide.t ? slide.t : wboard.texture; if (wbSurface.material.map === want) return; const first = !wbSurface.material.map; wbSurface.material.map = want; if (first) wbSurface.material.needsUpdate = true; kick(); }
-function takeSlide(url, pos) { slide.url = url; if (pos) { slide.pos = pos; lsSet('deckPos', pos); } if (!lsSet('deckSnap', url)) lsSet('deckSnap', ''); const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); if (slide.t) slide.t.dispose(); slide.t = new THREE.CanvasTexture(c); slide.t.colorSpace = THREE.SRGBColorSpace; slide.t.anisotropy = aniso; showOnBoard(); }; i.src = url; }
+function takeSlide(url, pos) { slide.url = url; if (pos) { slide.pos = pos; lsSet('deckPos', pos); } if (!lsSet('deckSnap', url)) lsSet('deckSnap', ''); const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const cx = c.getContext('2d'); if (isDark()) cx.filter = 'invert(.9) hue-rotate(180deg)'; cx.drawImage(i, 0, 0); if (slide.t) slide.t.dispose(); slide.t = new THREE.CanvasTexture(c); slide.t.colorSpace = THREE.SRGBColorSpace; slide.t.anisotropy = aniso; showOnBoard(); }; i.src = url; }
+function deckSlide() { if (slide.url) takeSlide(slide.url); }
 function setDeck(on, id) { if (id && id !== lsGet('deck', 'live')) { slide.pos = null; lsSet('deckPos', null); } deckMode = on; showOnBoard(); lsSet('deckMode', on); if (on && id) { deckLoaded = true; loadDeck(deckFrame, id); } if (view !== 'board') goTo('board'); kick(); }
 
 /* ---------------- animations: mode switch ---------------- */
@@ -764,7 +767,7 @@ function saveThought(text) { // say it once: it finds the project, the day and w
 const work = createWork({ toast: (t, s, x) => toast(t, s, x), changed: (fl, light) => roomsChanged(fl, light), say: (t) => saveThought(t), visit: (id) => visit(id), mat: (id) => rollOut(id), newProject: () => newRoom() });
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ film: () => makeFilm(x), work: () => work.open(x), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
+  ({ dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), work: () => work.open(x), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
     'new-from': () => { const id = P.newId('r'), name = String(x).split(/[\\/]/).filter(Boolean).pop(); lsSet('newDirs', lsGet('newDirs', []).filter((f) => f !== x)); P.saveRoom({ id, floor: 'build', name: name.slice(0, 40), state: 'on', next: '', left: '', trail: [], links: [], bp: '', dir: x, kit: ['folder'], order: Date.now() }); roomsChanged('build', true); toast(name, 'It’s on the shelf', { label: 'Open it', fn: () => visit(id) }); }, go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 /* ---------- today's three, and what each of the four boxes holds ---------- */
