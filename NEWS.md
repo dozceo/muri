@@ -1,5 +1,12 @@
 # What's new
 
+## 3.0
+- A companion as big as a chair. It floats about the room, comes along to where you work, and carries what the moment needs: a letter, a book, a marker, your laptop, today's first thing. It sleeps while you focus. Bring your own in Settings, Look
+- The film desk. Tap the clapperboard on the shelf and give it one idea. It asks a few questions, asks for the pictures it needs, shows a storyboard, and after your yes it makes the film with music. Wide, upright or square, up to 4K, saved on this computer
+- One film, a version for each name, with its own colours and logo
+- The library: your books as real books. Open one, turn the pages, keep a line
+- Claude can answer with your own key. Settings, Whiteboard
+
 ## 2.9
 - Muri adapts. Today's three things come from what's due, what matters and what's moving, and there is always one for an exam that's near
 - Letters with one suggestion: something is due, a project woke up, nothing moved for weeks, a new folder appeared. Yes, no or not now. Nothing changes until you say yes
