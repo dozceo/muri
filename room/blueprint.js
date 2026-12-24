@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
+let kept = ''; // films are always in full colour, also when the room is a blueprint
+export function inColour(draw) { const S = THREE.ShaderLib.physical, was = S.fragmentShader; if (kept) S.fragmentShader = kept; try { return draw(); } finally { S.fragmentShader = was; } }
 export function useLines() {
-  const S = THREE.ShaderLib.physical; S.fragmentShader = `
+  const S = THREE.ShaderLib.physical; kept = S.fragmentShader; S.fragmentShader = `
 uniform vec3 diffuse; uniform float opacity; varying vec3 vViewPosition;
 #include <common>
 #include <uv_pars_fragment>

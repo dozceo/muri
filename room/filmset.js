@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { LETTERS, CAP } from './letters3d.js';
 import { clapper } from './clapper.js';
+import { inColour } from './blueprint.js';
 
 /* ---------- numbers ---------- */
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), sg = (t, a, b) => cl((t - a) / (b - a)), mix = (a, b, k) => a + (b - a) * k;
@@ -26,7 +27,7 @@ function fitLines(words, width, W, H, lead, max, most) { let b = null; for (let 
 
 export function createStage(canvas) {
   const R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.04;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 16 / 9, 0.5, 60), pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(new RoomEnvironment(), 0.05).texture; scene.environmentIntensity = 0.38; pm.dispose();
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 16 / 9, 0.5, 60), pm = new THREE.PMREMGenerator(R); scene.environment = inColour(() => pm.fromScene(new RoomEnvironment(), 0.05).texture); scene.environmentIntensity = 0.38; pm.dispose();
   const key = new THREE.DirectionalLight(0xfff4e4, 2.6), KEY = new THREE.Vector3(-3.4, 7.2, 6.4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7.5, bottom: -4, near: 1, far: 24 }); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.025; key.shadow.radius = 5; scene.add(key, key.target, new THREE.HemisphereLight(0xffffff, 0xcfc4b8, 0.42)); key.target.position.set(0, 0.8, 0); const rim = new THREE.DirectionalLight(0xe4ecff, 0.7); rim.position.set(5, 3, -2.5); scene.add(rim);
 
   /* ---------- clay and board ---------- */
@@ -95,7 +96,8 @@ export function createStage(canvas) {
   function size(w, h) { if (w === S.w && h === S.h && canvas.width === w) return false; const a = S.w / S.h; S.w = w; S.h = h; R.setPixelRatio(1); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); cur?.dispose(); acc?.dispose(); cur = acc = null; return Math.abs(a - w / h) > 0.01; } // true: the shape changed, load the film again
   function shoot(jx, jy, lx, ly) { cam.position.copy(eye); if (lx || ly) { cam.position.x += lx * 0.045; cam.position.y += ly * 0.045; } cam.lookAt(aim); if (jx || jy) cam.setViewOffset(S.w, S.h, jx, jy, S.w, S.h); else cam.clearViewOffset(); key.position.copy(KEY); key.position.x += lx * 0.55; key.position.y += ly * 0.55; }
   const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-  function draw(T, { samples = 1, fps = 30 } = {}) { // one look for playing, many for the film itself: soft shadows, real motion blur
+  const draw = (T, o) => inColour(() => paint(T, o));
+  function paint(T, { samples = 1, fps = 30 } = {}) { // one look for playing, many for the film itself: soft shadows, real motion blur
     if (samples < 2) { place(T); shoot(0, 0, 0, 0); R.setRenderTarget(null); R.render(scene, cam); return; } if (!cur) { const o = { type: THREE.HalfFloatType, depthBuffer: true }; cur = new THREE.WebGLRenderTarget(S.w, S.h, o); acc = new THREE.WebGLRenderTarget(S.w, S.h, { ...o, type: THREE.FloatType, depthBuffer: false }); }
     const c0 = new THREE.Color(); R.getClearColor(c0); R.setRenderTarget(acc); R.setClearColor(0, 0); R.clear(); R.setClearColor(c0, 1); R.autoClear = true; for (let i = 0; i < samples; i++) { place(T + ((i + 0.5) / samples - 0.5) * (0.5 / fps)); const a = halton(i + 1, 2) * Math.PI * 2, r = Math.sqrt(halton(i + 1, 3)); shoot(halton(i + 1, 5) - 0.5, halton(i + 1, 7) - 0.5, Math.cos(a) * r, Math.sin(a) * r); R.setRenderTarget(cur); R.render(scene, cam); tint.uniforms.t.value = cur.texture; tint.uniforms.k.value = 1 / samples; R.setRenderTarget(acc); R.autoClear = false; qA.render(R); R.autoClear = true; } last.uniforms.t.value = acc.texture; R.setRenderTarget(null); qB.render(R);
   }
