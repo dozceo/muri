@@ -15,7 +15,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   const base = () => {
     const out = []; const add = (k, t, act, s, o = {}) => out.push({ k, t, act, s, ...o });
     P.rooms().filter((r) => r.box).forEach((r) => add('Box', r.name, ['visit', r.id], P.inside(r.id).map((x) => x.name).join(', '), { w: 5 })); P.works().forEach((r) => add('Project', r.name, ['mat', r.id], r.left || r.next, { c: P.floorOf(r.floor).color, w: r.state === 'on' || r.state === 'needs_you' ? 10 : 4 }));
-    [['room', 'Room'], ['bench', 'Workbench'], ['board', 'Whiteboard'], ['shelf', 'Shelf'], ['wall', 'Aspirations wall'], ['inbox', 'Inbox'], ['lava', 'Lava lamp and music'], ['kick', 'Football keep-ups'], ['house', 'House (early look)']].forEach(([k, l]) => add('Place', l, ['go', k]));
+    [['room', 'Room'], ['bench', 'Workbench'], ['board', 'Whiteboard'], ['shelf', 'Shelf'], ['wall', 'Aspirations wall'], ['inbox', 'Inbox'], ['ledger', 'Sales ledger'], ['lava', 'Lava lamp and music'], ['kick', 'Football keep-ups'], ['house', 'House (early look)']].forEach(([k, l]) => add('Place', l, ['go', k]));
     add('Desk', 'Diagrams', ['plan', 'all'], 'All blueprints and projects', { w: 9 });
     getApps().filter((a) => /^https?:/i.test(a.target) || (APP && /Downloads/i.test(a.name))).forEach((a) => add('Link', a.name, ['open', a.target], a.target.replace(/^https?:\/\//, ''), { w: 6 }));
     P.things().forEach((t) => add('Shelf', t.title, ['thing', t.id], t.note)); H.boards().forEach((b) => add('Board', b.name, ['board', b.id]));
