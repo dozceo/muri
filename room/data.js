@@ -29,7 +29,7 @@ export const SOURCES = {
   calls: { label: 'Calls', color: '#1F8F86' },
   file: { label: 'Downloads', color: '#8C7A5C' },
   thought: { label: 'Thought', color: '#1D2730' },
-  muri: { label: 'Muri', color: '#D8262C' },
+  muri: { label: 'Letter', color: '#D8262C' },
   tool: { label: 'Your AI tools', color: '#6B3FD4' },
   other: { label: 'Other', color: '#8A8F96' },
 };
@@ -38,7 +38,7 @@ export const KINDS = { reply: 'Reply', do: 'Do', read: 'Read' };
 const LS = 'muri.bench.';
 export function lsGet(k, d) { try { const v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 // These follow you between devices (see kv.js); the rest stay on this device.
-const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes', 'deckSets', 'ledger', 'sug', 'sugSaid'];
+const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes', 'deckSets', 'ledger', 'sug', 'sugSaid', 'adapt'];
 export function lsSet(k, v) { let ok = true; try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { ok = false; } if (SYNCED.includes(k)) kv.set('set-' + k, v); return ok; }
 export function fromSync(key, v) { if (!key.startsWith('set-')) return false; try { localStorage.setItem(LS + key.slice(4), JSON.stringify(v)); } catch (e) { /* full */ } return true; }
 
