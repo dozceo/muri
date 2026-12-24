@@ -10,7 +10,7 @@ function put(t) { const m = { ...items() }; m[t.id] = { ...m[t.id], ...t, t: Dat
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // "garden: buy seeds" or "@garden buy seeds" goes to Garden App
 export function parse(text) {
-  const s = String(text || '').replace(/\s+/g, ' ').trim(); const rooms = P.rooms().filter((r) => !r.special);
+  const s = String(text || '').replace(/\s+/g, ' ').trim(); const rooms = P.works().filter((r) => !r.special);
   const m = s.match(/^@?([^:]{2,40}?)\s*:\s+(.+)$/) || (s[0] === '@' ? s.match(/^@(\S+)\s+(.+)$/) : null);
   if (m) { const k = norm(m[1]); const r = rooms.find((x) => norm(x.name) === k) || (k.length > 2 && rooms.find((x) => norm(x.name).split(' ').some((w) => w.startsWith(k)) || norm(x.name).startsWith(k))); if (r) return { room: r, text: m[2] }; }
   return { room: null, text: s };

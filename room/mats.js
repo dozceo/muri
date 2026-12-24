@@ -21,7 +21,7 @@ export function createMats({ bench, M, BX, BZ, Y, BTOP, animate, kick, shadows, 
   }
   let ids = [];
   function choose() { // the three you keep there, then the ones you worked on last
-    const all = P.rooms().filter((r) => !r.special && !(r.side && !lsGet('drawers', []).includes(r.id)) && r.floor !== 'archive' && r.state !== 'done'), kept = lsGet('drawers', []).map((id) => all.find((r) => r.id === id)).filter(Boolean); const rank = { on: 0, needs_you: 1, off: 2 };
+    const all = P.works().filter((r) => !r.special && !(r.side && !lsGet('drawers', []).includes(r.id)) && r.floor !== 'archive' && r.state !== 'done'), kept = lsGet('drawers', []).map((id) => all.find((r) => r.id === id)).filter(Boolean); const rank = { on: 0, needs_you: 1, off: 2 };
     const rest = all.filter((r) => !kept.includes(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a) || rank[a.state] - rank[b.state]); return [...kept, ...rest].slice(0, N).map((r) => r.id);
   }
   const home = (id) => { const i = ids.indexOf(id); return i >= 0 ? i : Math.max(0, ids.findIndex((x) => (P.room(x)?.mat?.parts || []).includes(id))); }; // a part lives in its company's drawer

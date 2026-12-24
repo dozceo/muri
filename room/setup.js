@@ -7,7 +7,7 @@ import { APP, lsGet, lsSet, exportAll, sampleBlock, sampleBlueprint, APPS_DEFAUL
 
 const LS = 'muri.'; const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null); const list = (v) => (Array.isArray(v) ? v : []);
 const empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
-const FIELDS = ['name', 'floor', 'state', 'next', 'left', 'links', 'bp', 'dir', 'kit', 'board', 'order', 'trail', 'mat', 'side'];
+const FIELDS = ['name', 'floor', 'state', 'next', 'left', 'links', 'bp', 'dir', 'kit', 'board', 'order', 'trail', 'mat', 'side', 'in', 'box'];
 
 function fill(it, now, sample) { // which of these may go in
   const out = {}; for (const k of FIELDS) { if (!(k in it)) continue; if (!now || list(it.set).includes(k) || empty(now[k]) || (sample && same(now[k], sample[k]))) out[k] = it[k]; } return out;

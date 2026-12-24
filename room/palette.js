@@ -14,7 +14,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   let rows = [], sel = 0, seq = 0, mode = 'find', pc = { q: '', apps: [], files: [] }, timer = 0; const kinds = { note: 'Write it down. Start with a project’s name and a colon to keep it there.', find: APP ? 'Find an app, a file, a project… or write a thought' : 'Search, or ask Claude…' };
   const base = () => {
     const out = []; const add = (k, t, act, s, o = {}) => out.push({ k, t, act, s, ...o });
-    P.rooms().filter((r) => !r.special).forEach((r) => add('Project', r.name, ['mat', r.id], r.left || r.next, { c: P.floorOf(r.floor).color, w: r.state === 'on' || r.state === 'needs_you' ? 10 : 4 }));
+    P.rooms().filter((r) => r.box).forEach((r) => add('Box', r.name, ['visit', r.id], P.inside(r.id).map((x) => x.name).join(', '), { w: 5 })); P.works().forEach((r) => add('Project', r.name, ['mat', r.id], r.left || r.next, { c: P.floorOf(r.floor).color, w: r.state === 'on' || r.state === 'needs_you' ? 10 : 4 }));
     [['room', 'Room'], ['bench', 'Workbench'], ['board', 'Whiteboard'], ['shelf', 'Shelf'], ['wall', 'Aspirations wall'], ['inbox', 'Inbox'], ['lava', 'Lava lamp and music'], ['kick', 'Football keep-ups'], ['house', 'House (early look)']].forEach(([k, l]) => add('Place', l, ['go', k]));
     add('Desk', 'Diagrams', ['plan', 'all'], 'All blueprints and projects', { w: 9 });
     getApps().filter((a) => /^https?:/i.test(a.target) || (APP && /Downloads/i.test(a.name))).forEach((a) => add('Link', a.name, ['open', a.target], a.target.replace(/^https?:\/\//, ''), { w: 6 }));
@@ -28,7 +28,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   function build() {
     const raw = input.value.trim(), q = raw.toLowerCase(); let out;
     if (mode === 'note') { const p = TH.parse(raw); rows = raw ? [{ k: 'Save', t: p.text, s: p.room ? 'to ' + p.room.name : 'to your inbox', act: ['note'], c: p.room ? P.floorOf(p.room.floor).color : '#1d2730' }] : []; sel = 0; return draw(raw); }
-    if (!q) { const recent = P.rooms().filter((r) => !r.special && P.lastTouch(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)).slice(0, 4).map((r) => ({ k: 'Project', t: r.name, s: r.left || r.next, act: ['mat', r.id], c: P.floorOf(r.floor).color })); out = [{ k: 'Do', t: 'Where I left off', act: ['left'] }, ...recent, ...base().filter((r) => ['Place', 'Link'].includes(r.k))].slice(0, 8); }
+    if (!q) { const recent = P.works().filter((r) => P.lastTouch(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)).slice(0, 4).map((r) => ({ k: 'Project', t: r.name, s: r.left || r.next, act: ['mat', r.id], c: P.floorOf(r.floor).color })); out = [{ k: 'Do', t: 'Where I left off', act: ['left'] }, ...recent, ...base().filter((r) => ['Place', 'Link'].includes(r.k))].slice(0, 8); }
     else {
       out = base().map((r) => ({ ...r, z: rank(q, r) + (r.w || 0) })).filter((r) => r.z > (r.w || 0)); if (pc.q === q) { pc.apps.forEach((a) => out.push({ k: 'App', t: a.name, icon: a.icon, act: ['open', a.path], z: a.s + 14 })); pc.files.forEach((f) => out.push({ k: f.dir ? 'Folder' : 'File', t: f.name, s: f.sub, icon: f.icon, act: ['open', f.path], path: f.path, z: f.s - 12 })); }
       const tm = parseTimer(raw); if (tm) out.push({ k: 'Timer', t: `Start a ${tm}-minute timer`, act: ['timer', tm], c: '#2450cf', z: 400 }); if (/^(stop|cancel)( the)?( timer)?$/.test(q)) out.push({ k: 'Timer', t: 'Stop the timer', act: ['timer', 0], c: '#d8262c', z: 400 });

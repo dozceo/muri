@@ -42,7 +42,7 @@ const PAGES = {
       <div class="acts"><button class="btn pri" data-act="save-look">Apply</button><button class="btn" data-act="reset-look">Back to default</button></div>`;
   },
   drawers() {
-    const n = lsGet('drawerCount', 3) === 4 ? 4 : 3, ids = H.drawers(), all = P.rooms().filter((r) => !r.special);
+    const n = lsGet('drawerCount', 3) === 4 ? 4 : 3, ids = H.drawers(), all = P.works().filter((r) => !r.special);
     return `<h2>Drawers</h2><p class="dim">What lives under the bench. Pull a drawer and its mat rolls out. What lies on the mat is in the project itself, under “When it rolls out”.</p>
       <div class="grp"><label>How many<select id="dr-n"><option value="3" ${n === 3 ? 'selected' : ''}>Three</option><option value="4" ${n === 4 ? 'selected' : ''}>Four</option></select></label>${Array.from({ length: n }, (_, i) => `<label>${['First', 'Second', 'Third', 'Fourth'][i]} drawer<select id="dr-${i}">${all.map((r) => `<option value="${esc(r.id)}" ${ids[i] === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>`).join('')}${check('Always keep these. Other projects roll out without taking a drawer', 'dr-pin', lsGet('drawersPinned', false))}</div>
       <div class="acts"><button class="btn pri" data-act="save-drawers">Save</button></div>`;

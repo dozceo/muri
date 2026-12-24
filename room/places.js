@@ -60,7 +60,12 @@ export function step(id, txt, patch = {}) { // a footprint on the room's trail
 }
 export const lastTouch = (r) => (r.trail && r.trail[0] ? r.trail[0].t : 0);
 // Everything you left: not finished, light off or waiting for you, longest untouched first.
-export const leftOff = () => rooms().filter((r) => !r.special && r.state !== 'on' && r.state !== 'done').sort((a, b) => (b.state === 'needs_you') - (a.state === 'needs_you') || lastTouch(a) - lastTouch(b));
+// A box can hold several works: `in` says which box a project is kept in.
+export const works = () => rooms().filter((r) => !r.special && !r.box); // the projects themselves, without boxes, music and games
+export const inside = (id) => rooms().filter((r) => r.in === id && r.id !== id);
+export const boxOf = (r) => (r?.in && r.in !== r.id ? room(r.in) : null);
+export const isBox = (r) => !!r && !r.special && (r.box || inside(r.id).length > 0);
+export const leftOff = () => rooms().filter((r) => !r.special && !r.box && r.state !== 'on' && r.state !== 'done').sort((a, b) => (b.state === 'needs_you') - (a.state === 'needs_you') || lastTouch(a) - lastTouch(b));
 export const byName = (n) => { const k = n.toLowerCase().replace(/[^a-z0-9]/g, ''); return rooms().find((r) => r.name.toLowerCase().replace(/[^a-z0-9]/g, '') === k); };
 export { DIAGRAMS };
 export const rawRoom = (id) => list('rooms', SEED)[id] || null; export const rawThing = (id) => list('things', THINGS)[id] || null; export const sampleRoom = (id) => SEED.find((s) => s.id === id) || null; // for the setup file: also what was put away

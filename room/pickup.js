@@ -9,7 +9,7 @@ let H = {}, pc = null, main = null, pulse = null, open = false; const el = () =>
 export const isOpen = () => open;
 const same = (a, b) => a && b && a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
 function choose() { // the project whose folder was open last, else the one you touched last, else one that needs you
-  const all = P.rooms().filter((r) => !r.special && r.state !== 'done' && r.floor !== 'archive'); const f = pc?.folders?.find((x) => x.open && all.some((r) => same(r.dir, x.path))); const byDir = f && all.find((r) => same(r.dir, f.path)); const last = all.filter((r) => P.lastTouch(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a))[0];
+  const all = P.works().filter((r) => !r.special && r.state !== 'done' && r.floor !== 'archive'); const f = pc?.folders?.find((x) => x.open && all.some((r) => same(r.dir, x.path))); const byDir = f && all.find((r) => same(r.dir, f.path)); const last = all.filter((r) => P.lastTouch(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a))[0];
   if (byDir && (!last || f.t > P.lastTouch(last))) return byDir; return last || all.find((r) => r.state === 'needs_you') || all[0] || null;
 }
 export async function openPickup() { open = true; if (APP?.recent) pc = await APP.recent().catch(() => null); if (!open) return; main = choose(); pulse = null; render(); el().classList.add('on'); if (main?.dir && APP?.pulse) { const id = main.id; const p = await APP.pulse(main.dir).catch(() => null); if (open && main?.id === id && p) { pulse = p; render(); } } }
