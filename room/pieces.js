@@ -12,6 +12,8 @@ export const cyl = (a, b, h, m, s = 32) => mesh(new THREE.CylinderGeometry(a, b,
 export const put = (o, x, y, z, rx = 0, ry = 0, rz = 0) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; };
 export const group = (...k) => { const g = new THREE.Group(); k.forEach((o) => o && g.add(o)); return g; };
 export const backOut = (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2);
+// Shaders get ready in the background. Something may be taken away meanwhile, so it only waits for what is still there.
+export async function warm(renderer, scene, camera) { const left = renderer.compile(scene, camera); for (let i = 0; left.size && i < 400; i++) { left.forEach((m) => { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) left.delete(m); }); if (left.size) await new Promise((r) => setTimeout(r, 10)); } }
 export const smooth = (k) => k * k * (3 - 2 * k);
 export const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 
