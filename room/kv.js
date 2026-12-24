@@ -87,7 +87,7 @@ async function connectClaude() {
   }, 'claude');
   return true;
 }
-// A file kept in your private space (DiagramApp), saved there in gzip pieces.
+// A file kept in your private space (The diagram app), saved there in gzip pieces.
 export async function privateFile(name) {
   if (!window.claude?.use) return null;
   const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); if (!db || !user) return null;

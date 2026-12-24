@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('bench', {
   setConfig: (patch) => ipcRenderer.invoke('room:setConfig', patch),
   setIngest: (o) => ipcRenderer.invoke('room:setIngest', o),
   saveBackup: (json) => ipcRenderer.invoke('room:saveBackup', String(json)),
+  setup: () => ipcRenderer.invoke('room:setup'),
+  setupBackup: (json) => ipcRenderer.invoke('room:setupBackup', String(json)),
   openDataFolder: () => ipcRenderer.invoke('room:openDataFolder'),
   quit: () => ipcRenderer.invoke('room:quit'),
   // the Desktop folder
@@ -18,12 +20,12 @@ contextBridge.exposeInMainWorld('bench', {
   dropToDesktop: (paths) => ipcRenderer.invoke('room:dropToDesktop', Array.from(paths || []).map(String)),
   itemMenu: (p) => ipcRenderer.send('room:itemMenu', String(p)),
   roomMenu: () => ipcRenderer.send('room:roomMenu'),
-  // one real folder per project, and DiagramApp for the blueprints
+  // one real folder per project, and the diagram app for the blueprints
   houseList: (area, name) => ipcRenderer.invoke('room:projectList', String(area), String(name)),
   houseMake: (area, name) => ipcRenderer.invoke('room:projectMake', String(area), String(name)),
   houseOpen: (area, name) => ipcRenderer.invoke('room:projectOpen', String(area), String(name)),
   houseDrop: (area, name, paths) => ipcRenderer.invoke('room:projectDrop', String(area), String(name), Array.from(paths || []).map(String)),
-  diagramapp: () => ipcRenderer.invoke('room:diagramapp'),
+  diagrams: () => ipcRenderer.invoke('room:diagrams'),
   // the PC: apps, files, what you had open, a project's tools
   find: (q) => ipcRenderer.invoke('pc:find', String(q)),
   recent: () => ipcRenderer.invoke('pc:recent'),

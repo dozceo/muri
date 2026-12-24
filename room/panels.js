@@ -105,7 +105,7 @@ function renderBlueprint(edit) {
   const el = $('#blueprint .sheet');
   el.innerHTML = edit ? `<h2>Edit blueprint</h2><label>Title<input id="p-title" value="${esc(bp.title)}"></label><label>Project<input id="p-project" value="${esc(bp.project)}"></label>
     <label>Note<input id="p-note" value="${esc(bp.note)}"></label>
-    <label>Mermaid (paste from DiagramApp › Copy Mermaid)<textarea id="p-mm" rows="6">${esc(bp.mermaid)}</textarea></label>
+    <label>Mermaid (paste from your diagram app › Copy Mermaid)<textarea id="p-mm" rows="6">${esc(bp.mermaid)}</textarea></label>
     <div class="acts"><button class="btn pri" data-act="save">Save</button><button class="btn" data-act="view">Cancel</button></div>` : `
     <div class="bp-head"><div><small>${esc(bp.project || '')}</small><h2>${esc(bp.title)}</h2><p>${esc(bp.note || '')}</p></div>
       <div class="acts"><button class="btn" data-act="edit">Edit</button><button class="btn" data-act="close">Close</button></div></div>
@@ -113,9 +113,9 @@ function renderBlueprint(edit) {
       <div class="pins">${pins().map((u, i) => `<figure style="--r:${(i % 2 ? 1 : -1) * (2 + i)}deg"><span class="needle"></span><img alt="Pinned picture ${i + 1}" src="${u}"><button data-act="unpin" data-i="${i}" aria-label="Remove picture">×</button></figure>`).join('')}
         <label class="drop">Pin a photo or screenshot<input type="file" accept="image/*" data-act="pin"></label></div></div>`;
 }
-// Draws a simple left-to-right flow from DiagramApp' Mermaid export.
+// Draws a simple left-to-right flow from the diagram app's Mermaid export.
 function flowHtml(mm) {
-  if (!mm || !mm.trim()) return '<p class="dim">No diagram yet. Draw it in DiagramApp on the bench, or paste Mermaid here with Edit.</p>';
+  if (!mm || !mm.trim()) return '<p class="dim">No diagram yet. Draw it in the diagram app on the bench, or paste Mermaid here with Edit.</p>';
   const nodes = new Map(); const edges = [];
   const node = (tok) => { const m = tok.trim().match(/^([\w-]+)\s*(?:\[\(?([^\]\)]*)\)?\]|\(\(?([^)]*)\)?\)|\{([^}]*)\})?/); if (!m) return null; const id = m[1]; const label = m[2] || m[3] || m[4]; if (!nodes.has(id) || label) nodes.set(id, label || nodes.get(id) || id); return id; };
   mm.split('\n').slice(1).forEach((line) => { const parts = line.split(/-->|---|==>|-\.->/); if (parts.length < 2) { node(line); return; } for (let i = 0; i < parts.length - 1; i++) { const a = node(parts[i].replace(/\|[^|]*\|/g, '')), b = node(parts[i + 1].replace(/\|[^|]*\|/g, '')); if (a && b) edges.push([a, b]); } });

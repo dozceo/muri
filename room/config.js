@@ -3,6 +3,6 @@
 export default {
   supabaseUrl: '',
   publishableKey: '',
-  diagramapp: false,
+  diagrams: false,
   samples: true, // the projects you see first are examples; they go when you name your own
 };

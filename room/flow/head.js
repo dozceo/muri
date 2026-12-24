@@ -1,4 +1,4 @@
-// Runs before DiagramApp when it lives on the desk. Talks to the room, and where the page has no storage of its own
+// Runs before the diagram app when it lives on the desk. Talks to the room, and where the page has no storage of its own
 // (the web version keeps it in a sealed frame), keeps its projects, versions and notes through the room.
 (() => {
   const P = window.parent; let own = false; try { own = location.origin !== 'null' && /^room:/.test(location.protocol) && !!localStorage; } catch (e) { own = false; }
@@ -17,7 +17,7 @@
   const ls = window.__muriLS || {}; let t = 0; const L = box(ls, () => { clearTimeout(t); t = setTimeout(() => { const c = {}; for (const k in ls) if (!/geminiKey|token|secret/i.test(k)) c[k] = ls[k]; say('ls', { data: c }); }, 400); });
   const names = new Proxy(L, { ownKeys: () => Object.keys(ls), getOwnPropertyDescriptor: (_, k) => (Object.hasOwn(ls, k) ? { value: ls[k], enumerable: true, configurable: true, writable: true } : undefined) }); // Object.keys(localStorage) works too
   for (const [n, v] of [['localStorage', names], ['sessionStorage', box({})]]) try { Object.defineProperty(window, n, { value: v, configurable: true }); } catch (e) { /* the browser's own stays */ }
-  /* the part of IndexedDB that DiagramApp uses */
+  /* the part of IndexedDB that the diagram app uses */
   const later = (fn) => setTimeout(fn, 0);
   function open(name) {
     const req = { result: null, error: null }; const defs = {}, data = {};

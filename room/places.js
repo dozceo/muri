@@ -1,7 +1,7 @@
 // The House: floors instead of drives, rooms instead of folders, lights instead of "running" lists.
 // Rooms and shelf things are lists that merge item by item, so a phone and a laptop can both change them.
 import * as kv from './kv.js';
-import { DIAGRAM_APP } from './data.js';
+import { DIAGRAMS } from './data.js';
 
 export const FLOORS = [ // top to bottom
   { id: 'play', name: 'Play', color: '#7a5cc2', about: 'Games, music, football' },
@@ -62,4 +62,5 @@ export const lastTouch = (r) => (r.trail && r.trail[0] ? r.trail[0].t : 0);
 // Everything you left: not finished, light off or waiting for you, longest untouched first.
 export const leftOff = () => rooms().filter((r) => !r.special && r.state !== 'on' && r.state !== 'done').sort((a, b) => (b.state === 'needs_you') - (a.state === 'needs_you') || lastTouch(a) - lastTouch(b));
 export const byName = (n) => { const k = n.toLowerCase().replace(/[^a-z0-9]/g, ''); return rooms().find((r) => r.name.toLowerCase().replace(/[^a-z0-9]/g, '') === k); };
-export { DIAGRAM_APP };
+export { DIAGRAMS };
+export const rawRoom = (id) => list('rooms', SEED)[id] || null; export const rawThing = (id) => list('things', THINGS)[id] || null; export const sampleRoom = (id) => SEED.find((s) => s.id === id) || null; // for the setup file: also what was put away

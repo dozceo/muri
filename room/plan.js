@@ -1,5 +1,5 @@
-// A blueprint, unrolled: the roll leaves the crate, lands on the bench, unrolls, and DiagramApp runs on the paper.
-// Each blueprint keeps its own DiagramApp project. Full screen lifts the paper off the bench and back.
+// A blueprint, unrolled: the roll leaves the crate, lands on the bench, unrolls, and the diagram app runs on the paper.
+// Each blueprint keeps its own drawing. Full screen lifts the paper off the bench and back.
 import * as THREE from 'three';
 import * as kv from './kv.js';
 import conf from './config.js';
@@ -10,33 +10,33 @@ const $ = (s) => document.querySelector(s);
 export const SHEET = { L: 1.66, D: 0.76 }; const N = 96;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/* ---------- DiagramApp: where the app comes from, and the small changes that let it live on the paper ---------- */
+/* ---------- The diagram app: where the app comes from, and the small changes that let it live on the paper ---------- */
 const FILE_DB = 'muri-files';
 function idb(mode, fn) { return new Promise((res) => { try { const r = indexedDB.open(FILE_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onerror = () => res(null); r.onsuccess = () => { const tx = r.result.transaction('f', mode); const q = fn(tx.objectStore('f')); tx.oncomplete = () => res(q?.result ?? true); tx.onerror = () => res(null); }; } catch (e) { res(null); } }); }
 let appHtml = null;
 export async function flowApp() {
   if (appHtml) return appHtml; let h = null;
-  if (APP?.diagramapp) h = await APP.diagramapp().catch(() => null);
-  if (!h && conf.diagramapp) h = await fetch('apps/diagramapp.html').then((r) => (r.ok ? r.text() : null)).catch(() => null);
-  if (!h) h = await idb('readonly', (s) => s.get('diagramapp'));
+  if (APP?.diagrams) h = await APP.diagrams().catch(() => null);
+  if (!h && conf.diagrams) h = await fetch('apps/diagrams.html').then((r) => (r.ok ? r.text() : null)).catch(() => null);
+  if (!h) h = await idb('readonly', (s) => s.get('diagrams'));
   if (typeof h !== 'string') h = null; // nothing saved here yet: fetch your private copy
-  if (!h) { h = await kv.privateFile('diagramapp').catch(() => null); if (h) idb('readwrite', (s) => s.put(h, 'diagramapp')); }
+  if (!h) { h = await kv.privateFile('diagrams').catch(() => null); if (h) idb('readwrite', (s) => s.put(h, 'diagrams')); }
   return (appHtml = typeof h === 'string' && h ? h : null);
 }
-export async function setFlowApp(text) { if (!/DiagramApp/.test(text) || !/const EXTERNAL_MODE/.test(text)) throw new Error('That file isn’t DiagramApp.'); appHtml = text; await idb('readwrite', (s) => s.put(text, 'diagramapp')); }
+export async function setFlowApp(text) { if (!/const EXTERNAL_MODE/.test(text)) throw new Error('That file isn’t a diagram app Muri knows.'); appHtml = text; await idb('readwrite', (s) => s.put(text, 'diagrams')); }
 const PAPER = `:root:root{color-scheme:dark;--canvas:#1c4c8a;--grid-dot:rgba(255,255,255,.2);--edge:#bcd3f7;--edge-strong:#fff;--window:#173f74;--surface:#245a9f;--surface-2:#1d4d8c;--label:#fff;--label-2:#cfe0fb;--label-3:#a9c5ee;--label-4:#7fa3d6;--sep:rgba(255,255,255,.2);--sep-strong:rgba(255,255,255,.32);--fill:rgba(255,255,255,.18);--fill-2:rgba(255,255,255,.11);--fill-3:rgba(255,255,255,.07);--accent:#ffd166;--accent-hover:#ffdc8a;--accent-soft:rgba(255,209,102,.2);--accent-ring:rgba(255,209,102,.45);--on-accent:#17365f;--material:rgba(23,63,116,.9);--material-strong:rgba(23,63,116,.96);--block-shadow:0 0 0 1.5px rgba(255,255,255,.75);--block-shadow-hover:0 0 0 2px #fff,0 8px 20px rgba(0,0,0,.25);--pop-shadow:0 0 0 1px rgba(255,255,255,.25),0 14px 40px rgba(0,0,0,.4)}@media (max-width:1480px){.toolbar .tb-btn span.lbl{display:none}.toolbar .search-pill{width:150px}}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}`;
-// DiagramApp runs whole: its projects, versions, notes, 3D, AI and exports. In the app it has an address of its own (room://flow);
+// The diagram app runs whole: its projects, versions, notes, 3D, AI and exports. In the app it has an address of its own (room://flow);
 // on the web it runs in a sealed frame and keeps its files through the room. flow/head.js and flow/link.js connect the two.
 const IN_APP = !!APP && location.protocol === 'room:'; let parts = null;
 async function compose(html) {
-  parts = parts || (await Promise.all(['flow/head.js', 'flow/link.js'].map((u) => fetch(u).then((r) => { if (!r.ok) throw new Error('DiagramApp could not start.'); return r.text(); }))));
+  parts = parts || (await Promise.all(['flow/head.js', 'flow/link.js'].map((u) => fetch(u).then((r) => { if (!r.ok) throw new Error('The diagram app could not start.'); return r.text(); }))));
   const h = html.replace(/<head[^>]*>/i, (m) => m + '<script>window.__muriLS=' + JSON.stringify(lsGet('fb.ls', {})).replace(/</g, '\\u003c') + '<\/script><script>' + parts[0] + '<\/script>'); const i = h.lastIndexOf('</body>'); return h.slice(0, i) + '<script>' + parts[1] + '<\/script>' + h.slice(i);
 }
 /* projects, versions and notes of the web version */
 function files(fn, mode) { return new Promise((res, rej) => { const r = indexedDB.open('muri-flow', 1); r.onupgradeneeded = () => r.result.createObjectStore('r'); r.onerror = () => rej(r.error); r.onsuccess = () => { const tx = r.result.transaction('r', mode), q = fn(tx.objectStore('r')); tx.oncomplete = () => { r.result.close(); res(q?.result); }; tx.onerror = () => rej(tx.error); }; }); }
 const fkey = (m) => [m.db, m.store, m.key].join('|');
 
-/* ---------- the drawing on the paper before (or without) DiagramApp ---------- */
+/* ---------- the drawing on the paper before (or without) the diagram app ---------- */
 export function parseMermaid(mm) {
   const nodes = new Map(), edges = []; const node = (tok) => { const m = tok.trim().match(/^([\w-]+)\s*(?:\[\(?"?([^\]\)"]*)"?\)?\]|\(+"?([^)"]*)"?\)+|\{+"?([^}"]*)"?\}+)?/); if (!m) return null; const l = m[2] || m[3] || m[4]; if (!nodes.has(m[1]) || l) nodes.set(m[1], l || nodes.get(m[1]) || m[1]); return m[1]; };
   (mm || '').split('\n').forEach((line) => { if (/^\s*(flowchart|graph|subgraph|end|style|classDef|class|linkStyle|%%|direction|click)\b/.test(line) || !line.trim()) return; const p = line.replace(/\|[^|]*\|/g, '').split(/\s*(?:<?-{2,}>?|-\.+->?|={2,}>?)\s*/).filter(Boolean); let prev = []; p.forEach((part) => { const ids = part.split('&').map(node).filter(Boolean); prev.forEach((a) => ids.forEach((b) => edges.push([a, b]))); prev = ids; }); });
@@ -96,9 +96,9 @@ export function createPlan({ group, at, mats, animate, project, kick, shadows, h
     const html = await flowApp(); if (!S.open) return; if (!html) { S.live = false; S.need = true; render(); return; }
     if (small()) measure(); else { base.w = Math.max(1200, Math.round(innerWidth * 0.9)); base.h = Math.round(base.w * 0.43); } Object.assign(frame.style, { width: base.w + 'px', height: base.h + 'px' }); // its real size from the start, so its layout is right
     S.need = false; S.up = true; S.ready = false; frame.allow = 'clipboard-read; clipboard-write; fullscreen; publickey-credentials-get; publickey-credentials-create';
-    try { const at = 'allow-scripts allow-popups allow-modals allow-downloads allow-forms'; if (IN_APP) { frame.setAttribute('sandbox', at + ' allow-same-origin'); frame.src = 'room://flow/'; } else { const page = await compose(html); frame.setAttribute('sandbox', at); frame.srcdoc = page; } } catch (x) { S.up = false; hooks.toast('DiagramApp didn’t open', x.message); } render();
+    try { const at = 'allow-scripts allow-popups allow-modals allow-downloads allow-forms'; if (IN_APP) { frame.setAttribute('sandbox', at + ' allow-same-origin'); frame.src = 'room://flow/'; } else { const page = await compose(html); frame.setAttribute('sandbox', at); frame.srcdoc = page; } } catch (x) { S.up = false; hooks.toast('The diagram app didn’t open', x.message); } render();
   }
-  async function saved(m) { // every project in DiagramApp is a roll in the crate
+  async function saved(m) { // every project in the diagram app is a roll in the crate
     let b = bpOf(m.pid), fresh = false; if (!b) { if (!m.blocks && m.pid !== S.pid) return; b = { ...(store.live ? {} : { id: 'b' + Date.now() }), title: m.name, project: '', link: '', note: '', mermaid: m.mermaid }; fresh = true; }
     const changed = fresh || b.title !== m.name || b.mermaid !== m.mermaid; const now = { ...b, title: m.name, mermaid: m.mermaid.length < 60000 ? m.mermaid : b.mermaid }; Object.assign(b, now);
     if (changed) { try { await saveBlueprint(b); } catch (x) { /* kept here, tried again on the next save */ } } if (!b.id) return; kv.set('flow-' + b.id, m.rec); if (m.pid === S.pid && !S.home) { S.bp = b; paint(); render(); } if (changed) hooks.changed(b);
@@ -117,18 +117,18 @@ export function createPlan({ group, at, mats, animate, project, kick, shadows, h
     if (m.op === 'home') { S.home = true; S.pid = null; render(); if (!S.ready && S.booted) { S.ready = true; show(); } }
     if (m.op === 'ready') { S.booted = true; S.ready = true; show(); }
     if (m.op === 'saved') saved(m); if (m.op === 'deleted') { const b = bpOf(m.pid); if (b) { await removeBlueprint(b.id); hooks.changed(null); } }
-    if (m.op === 'esc') { if (S.busy) return; if (S.full && innerWidth >= 760) full(false); else close(); } if (m.op === 'failed') { console.error('DiagramApp:', m.msg); hooks.toast('DiagramApp didn’t open', 'Roll the blueprint up and try again.'); S.up = false; }
+    if (m.op === 'esc') { if (S.busy) return; if (S.full && innerWidth >= 760) full(false); else close(); } if (m.op === 'failed') { console.error('The diagram app:', m.msg); hooks.toast('The diagram app didn’t open', 'Roll the blueprint up and try again.'); S.up = false; }
   });
   function show() { if (!S.open || !S.ready || !S.flat || S.live) return; S.live = true; measure(); place(); frame.classList.add('on'); render(); frame.focus(); setTimeout(() => send({ type: 'fit' }), 160); if (innerWidth < 760) setTimeout(() => S.open && !S.full && full(true), 500); }
   function paint() { front.map?.dispose(); const t = new THREE.CanvasTexture(planCanvas(S.bp)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; front.map = t; front.needsUpdate = true; kick(); }
 
   function render() {
-    bar.classList.toggle('on', S.open); if (!S.open) return; const b = S.home ? { title: 'DiagramApp' } : S.bp, more = S.home || !b.id ? '' : '<button class="pb" data-a="details">Details</button>';
+    bar.classList.toggle('on', S.open); if (!S.open) return; const b = S.home ? { title: 'Diagrams' } : S.bp, more = S.home || !b.id ? '' : '<button class="pb" data-a="details">Details</button>';
     bar.innerHTML = S.full ? `<button class="pb" data-a="bench">Back to the bench</button><b>${esc(b.title)}</b>${more}`
-      : `<b>${esc(b.title)}</b>${S.need ? '<label class="pb pri">Add DiagramApp<input type="file" accept=".html,text/html" hidden></label>' : `<button class="pb pri" data-a="full" ${S.live ? '' : 'disabled'}>${S.live ? 'Full screen' : 'Opening…'}</button>`}${more}<button class="pb" data-a="close">Roll up</button>`;
+      : `<b>${esc(b.title)}</b>${S.need ? '<label class="pb pri">Add a diagram app<input type="file" accept=".html,text/html" hidden></label>' : `<button class="pb pri" data-a="full" ${S.live ? '' : 'disabled'}>${S.live ? 'Full screen' : 'Opening…'}</button>`}${more}<button class="pb" data-a="close">Roll up</button>`;
   }
   bar.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'full') full(true); if (a === 'bench') full(false); if (a === 'close') close(); if (a === 'details') hooks.details(S.bp); });
-  bar.addEventListener('change', async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await setFlowApp(await f.text()); hooks.toast('DiagramApp added', 'It opens on every blueprint now.'); boot(); } catch (x) { hooks.toast('Not added', x.message); } });
+  bar.addEventListener('change', async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await setFlowApp(await f.text()); hooks.toast('The diagram app added', 'It opens on every blueprint now.'); boot(); } catch (x) { hooks.toast('Not added', x.message); } });
 
   function open(bp, from, home = false) { // from: the roll in the crate; home: all projects
     if (S.open) { if (S.live) { if (home) return S.home || send({ type: 'home' }); if (!S.home && S.bp.id === bp.id) return; return send({ type: 'open', b: pack(bp) }); } return close(() => open(bp, from, home)); }

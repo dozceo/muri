@@ -292,17 +292,17 @@ async function projectFiles(dir) {
   out.sort((a, b) => b.mtime - a.mtime); const top = out.slice(0, 40); // newest first: what you touched last
   await Promise.all(top.map(async (f) => { f.icon = await iconFor(f.path, f.ext); })); return top;
 }
-// DiagramApp: your own copy if you keep one in %USERPROFILE%\\diagramapp, otherwise the one that came with the room.
-function diagramapp() {
-  for (const p of [path.join(app.getPath('home'), 'diagramapp', 'index.html'), path.join(app.getPath('home'), 'diagramapp', 'diagramapp.html'), path.join(ROOT, 'apps', 'diagramapp.html')]) {
-    try { if (fs.statSync(p).size > 20e6) continue; const t = fs.readFileSync(p, 'utf8'); if (p.startsWith(ROOT) || (/\bGeminiAdapter\b/.test(t) && /\bEXTERNAL_MODE\b/.test(t) && /\bView3D\b/.test(t))) return t; } catch (e) { /* next */ } // an older DiagramApp at home doesn't replace the full one
+// The diagram app: your own copy if you keep one in %USERPROFILE%\\diagrams, otherwise the one that came with the room.
+function diagrams() {
+  for (const p of [path.join(app.getPath('home'), 'diagrams', 'index.html'), path.join(app.getPath('home'), 'diagrams', 'diagrams.html'), path.join(ROOT, 'apps', 'diagrams.html')]) {
+    try { if (fs.statSync(p).size > 20e6) continue; const t = fs.readFileSync(p, 'utf8'); if (p.startsWith(ROOT) || (/\bGeminiAdapter\b/.test(t) && /\bEXTERNAL_MODE\b/.test(t) && /\bView3D\b/.test(t))) return t; } catch (e) { /* next */ } // an older the diagram app at home doesn't replace the full one
   }
   return null;
 }
 
 // It runs whole, at an address of its own, so its projects and keys stay apart from the room's. Two small scripts connect it to the bench.
 function flowPage(p) {
-  if (p !== '/' && p !== '/index.html') return new Response('Not found', { status: 404 }); const t = diagramapp(); if (!t) return new Response('DiagramApp is missing', { status: 404 });
+  if (p !== '/' && p !== '/index.html') return new Response('Not found', { status: 404 }); const t = diagrams(); if (!t) return new Response('The diagram app is missing', { status: 404 });
   const part = (n) => '<script>' + fs.readFileSync(path.join(ROOT, 'flow', n), 'utf8') + '</script>'; const h = t.replace(/<head[^>]*>/i, (m) => m + part('head.js')), i = h.lastIndexOf('</body>');
   return new Response(h.slice(0, i) + part('link.js') + h.slice(i), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
@@ -364,6 +364,9 @@ handle('room:saveBackup', async (json) => {
   if (r.canceled || !r.filePath) return { ok: false, error: 'Cancelled' };
   try { fs.writeFileSync(r.filePath, json); return { ok: true, path: r.filePath }; } catch (e) { return { ok: false, error: e.message }; }
 });
+// a setup file in the data folder fills the room with your projects once (see room/setup.js); what was there is saved next to it first
+handle('room:setup', () => { try { const f = path.join(app.getPath('userData'), 'setup.json'); if (fs.statSync(f).size > 6e6) return null; return { setup: JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')) }; } catch (e) { return null; } });
+handle('room:setupBackup', (json) => { try { let f = path.join(app.getPath('userData'), 'before setup.json'); if (fs.existsSync(f)) f = path.join(app.getPath('userData'), 'before setup ' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.json'); fs.writeFileSync(f, json); return { ok: true, path: f }; } catch (e) { return { ok: false, error: e.message }; } });
 handle('room:openDataFolder', () => shell.openPath(app.getPath('userData')));
 handle('room:quit', () => app.quit());
 handle('room:desktopList', () => listDesktop());
@@ -385,7 +388,7 @@ handle('room:dropToDesktop', async (paths) => {
   }
   return { ok: true, copied: n };
 });
-handle('room:diagramapp', () => { const t = diagramapp(); return t && /diagramapp/i.test(t) ? t : null; });
+handle('room:diagrams', () => { const t = diagrams(); return t  ? t : null; });
 handle('room:projectList', async (area, name) => { const d = projectDir(area, name); if (!d || !fs.existsSync(d)) return { ok: false }; try { return { ok: true, dir: d, files: await projectFiles(d) }; } catch (e) { return { ok: false, error: e.message }; } });
 handle('room:projectMake', (area, name) => { const d = projectDir(area, name); if (!d) return { ok: false, error: 'That name can’t be a folder' }; try { fs.mkdirSync(d, { recursive: true }); return { ok: true, dir: d }; } catch (e) { return { ok: false, error: e.message }; } });
 handle('room:projectOpen', async (area, name) => { const d = projectDir(area, name); if (!d || !fs.existsSync(d)) return { ok: false, error: 'No folder yet' }; const err = await shell.openPath(d); return err ? { ok: false, error: err } : { ok: true }; });
@@ -451,7 +454,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   // Microphone and PC sound (for the lava lamp) are for the room itself, never for a page inside it.
-  const flowMay = (perm, url) => ['fullscreen', 'clipboard-sanitized-write', 'clipboard-read'].includes(perm) && /^room:\/\/flow(\/|$)/.test(String(url || '')); // copy, paste and full screen inside DiagramApp
+  const flowMay = (perm, url) => ['fullscreen', 'clipboard-sanitized-write', 'clipboard-read'].includes(perm) && /^room:\/\/flow(\/|$)/.test(String(url || '')); // copy, paste and full screen inside the diagram app
   const mine = (wc, frameUrl, isMain) => !!win && wc === win.webContents && isMain !== false && String(frameUrl || '').startsWith('room://app/');
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb((['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'].includes(perm) && mine(wc, d.requestingUrl, d.isMainFrame)) || flowMay(perm, d.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin, d) => ['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'].includes(perm) && String(origin || '').startsWith('room://app') && d.isMainFrame !== false || flowMay(perm, origin));
@@ -459,7 +462,7 @@ app.whenReady().then(() => {
     if (!req.frame || req.frame !== win?.webContents.mainFrame) return cb({});
     desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then((s) => (s[0] ? cb({ video: s[0], ...(IS_WIN ? { audio: 'loopback' } : {}) }) : cb({}))).catch(() => cb({}));
   });
-  // Files saved from the room or DiagramApp (exports, backups, pictures) go to Downloads, like a browser.
+  // Files saved from the room or the diagram app (exports, backups, pictures) go to Downloads, like a browser.
   session.defaultSession.on('will-download', (e, item) => {
     const dir = app.getPath('downloads'), n = path.basename(item.getFilename() || 'file').replace(/[<>:"/\\|?*]/g, '-'), x = path.extname(n), base = n.slice(0, n.length - x.length); let to = path.join(dir, n); for (let i = 2; fs.existsSync(to); i++) to = path.join(dir, `${base} (${i})${x}`);
     item.setSavePath(to); item.once('done', (ev, st) => send('room:toast', st === 'completed' ? { t: 'Saved to Downloads', s: path.basename(to) } : { t: 'Not saved', s: n }));
