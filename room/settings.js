@@ -17,7 +17,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let H = {};
 export function initSettings(hooks) { H = hooks; wire(); }
 
-const TABS = [['look', 'Look'], ['sync', 'Sync'], ['drawers', 'Drawers'], ['bench', 'The four boxes'], ['blueprints', 'Blueprints'], ['apps', 'Apps'], ['shelf', 'Shelf'], ['inbox', 'Inbox'], ['tools', 'AI tools'], ['board', 'Whiteboard'], ['perf', 'Performance'], ['app', 'Windows app'], ['backup', 'Backup']];
+const TABS = [['look', 'Look'], ['sync', 'Sync'], ['drawers', 'Drawers'], ['bench', 'The four boxes'], ['blueprints', 'Blueprints'], ['apps', 'Apps'], ['shelf', 'Shelf'], ['inbox', 'Inbox'], ['tools', 'AI tools'], ['adapt', 'Adapting'], ['board', 'Whiteboard'], ['perf', 'Performance'], ['app', 'Windows app'], ['backup', 'Backup']];
 let tab = 'look', benchMode = 'build';
 export function openSettings(t) { if (t) tab = t; H.closePanels?.(); $('#settings').classList.add('on'); render(); if (APP && H.refreshAppCfg) H.refreshAppCfg().then(() => { if ($('#settings.on') && (tab === 'app' || tab === 'inbox')) render(); }); }
 export function closeSettings() { $('#settings').classList.remove('on'); }
@@ -115,6 +115,12 @@ x-bench-key: &lt;BENCH_INGEST_KEY&gt;
       <p class="dim">While the camera moves, contact shadows and glow pause, then one sharp frame is drawn when it stops.</p></div>
       <div class="acts"><button class="btn pri" data-act="save-perf">Apply</button></div>`;
   },
+  adapt() {
+    const g = lsGet('adapt', {}), m = lsGet('moves', { at: 0, rooms: {} }), l = P.works().map((r) => ({ r, n: (m.rooms[r.id]?.n7 || 0), c: m.rooms[r.id]?.c7 || 0 })).filter((x) => x.n || x.c).sort((a, b) => b.n + b.c * 4 - a.n - a.c * 4).slice(0, 6);
+    return `<h2>Adapting</h2><p class="dim">Muri picks today’s three things from what’s due, what matters and what’s moving. Now and then it writes you a letter with one suggestion. It never changes anything by itself.</p>
+      <div class="grp">${check('<b>Look at my project folders</b> · names, dates and commit titles, never what’s inside', 'ad-folders', g.folders !== false)}${check('<b>Letters with a suggestion</b> · three at most, answered with yes, no or not now', 'ad-letters', g.letters !== false)}${check('<b>A letter each Sunday</b> · what moved, what stood still, what’s coming', 'ad-sunday', g.sunday !== false)}<div class="acts"><button class="btn pri" data-act="save-adapt">Save</button><button class="btn" data-act="week-now">Write the week’s letter now</button></div></div>
+      ${APP?.activity ? `<div class="grp"><h3>This week</h3>${l.length ? l.map((x) => `<div class="li"><b>${esc(x.r.name)}</b><span class="dim">${[x.n && x.n + ' files changed', x.c && x.c + ' commits'].filter(Boolean).join(', ')}</span></div>`).join('') : '<p class="dim">' + (m.at ? 'Nothing changed in your project folders this week.' : 'Muri looks a minute after it opens, then every half hour.') + '</p>'}</div>` : ''}`;
+  },
   tools() { // one brief for every AI tool
     const a = H.appCfg?.() || {}, n = P.works().filter((r) => r.state !== 'done' && r.floor !== 'archive').length;
     return `<h2>AI tools</h2><p class="dim">One brief of all your work, so you never explain it again. It holds what, why, what’s next and where the files are, for ${n} projects. No messages, no keys.</p>
@@ -157,6 +163,7 @@ async function act(t) {
         rug: c('c-rug'), labels: c('c-labels'), parallax: c('c-parallax') };
       if (a === 'save-look') { lsSet('closeAt', v('c-close')); lsSet('focusDark', c('c-dark')); lsSet('level', Number(v('c-level'))); H.levelChanged(); H.dayChanged(); if (v('c-room') !== H.roomLook()) { saveCustom(n); return H.act(['look', v('c-room')]); } lsSet('light', v('c-light')); lsSet('intro', v('c-intro')); lsSet('leftCard', c('c-left')); } saveCustom(n); H.customChanged(); H.lightChanged(); render(); return done('Look updated');
     }
+    if (a === 'save-adapt') { lsSet('adapt', { folders: c('ad-folders'), letters: c('ad-letters'), sunday: c('ad-sunday') }); H.adaptNow?.(); return done('Saved'); } if (a === 'week-now') { H.closePanels(); return H.act(['week']); }
     if (a === 'brief-copy') { try { await navigator.clipboard.writeText(workBrief()); return done('Copied', 'Paste it into any AI chat.'); } catch (e) { return done('Couldn’t copy', 'Save it as a file instead.'); } }
     if (a === 'brief-save') { await saveFile('WORK.md', workBrief(), 'text/markdown'); return; }
     if (a === 'brief-dir' || a === 'brief-off') { const r = await APP.briefFolder(a === 'brief-off'); if (!r.ok) return r.error ? done('Not changed', r.error) : undefined; await H.refreshAppCfg(); H.briefNow?.(true); return render(); }

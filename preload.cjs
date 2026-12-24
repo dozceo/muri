@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('bench', {
   notify: (t, b) => ipcRenderer.invoke('room:notify', String(t), String(b || '')),
   hello: () => ipcRenderer.send('room:hello'),
   hideQuick: () => ipcRenderer.send('quick:hide'),
+  activity: (dirs, root) => ipcRenderer.invoke('room:activity', dirs, String(root || '')),
   brief: (text) => ipcRenderer.invoke('room:brief', String(text)),
   briefFolder: (off) => ipcRenderer.invoke('room:briefFolder', !!off),
   onToolLines: (fn) => on('room:toolLines', fn),

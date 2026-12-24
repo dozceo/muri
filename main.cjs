@@ -10,7 +10,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
-const makePc = require('./pc.cjs'); const makeBrief = require('./brief.cjs'); const makeDesk = require('./desk.cjs'); const PKG = require('./package.json');
+const makePc = require('./pc.cjs'); const makeBrief = require('./brief.cjs'); const activity = require('./activity.cjs'); const makeDesk = require('./desk.cjs'); const PKG = require('./package.json');
 
 const ROOT = path.join(__dirname, 'room');
 const ICON = path.join(__dirname, 'icon.ico');
@@ -358,6 +358,8 @@ handle('room:setConfig', (p = {}) => {
   if ('desktopMode' in p) setTimeout(() => setDesktopMode(p.desktopMode), 50);
   return { ...publicCfg(), hotkeyError };
 });
+// what moved in the project folders: names and dates only (activity.cjs)
+handle('room:activity', (dirs, root) => (Array.isArray(dirs) ? activity(dirs, typeof root === 'string' && root ? root : '') : null));
 // one brief for your AI tools, in a folder you chose (brief.cjs)
 handle('room:brief', (text) => (brief ? brief.write(text) : { ok: false, error: 'Not ready' }));
 handle('room:briefFolder', async (off) => { if (off) return brief.choose(''); const d = await pc.pickFolder(cfg.briefDir || ''); return d ? brief.choose(d) : { ok: false, error: '' }; });
