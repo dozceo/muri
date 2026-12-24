@@ -173,7 +173,7 @@ async function decksAct(t, frame) {
   if (t.dataset.act === 'manage') return hooks.openSettings('board');
   if (t.dataset.deck) return loadDeck(frame, t.dataset.deck);
   if (t.dataset.act === 'ai') {
-    const el = $('#aideck'); el.innerHTML = `<h2>New deck with AI</h2><p class="dim">Describe what each board should show and how you'd draw it: what goes where, what connects to what, which stories are real. It's written in your whiteboard style by ${window.claude?.use ? 'Claude' : cfg().aiProvider === 'openrouter' ? 'your OpenRouter model' : 'your Gemini model'}.</p>
+    const el = $('#aideck'); el.innerHTML = `<h2>New deck with AI</h2><p class="dim">Describe what each board should show and how you'd draw it: what goes where, what connects to what, which stories are real. It's written in your whiteboard style by ${window.claude?.use ? 'Claude' : cfg().aiProvider === 'claude' ? 'Claude' : cfg().aiProvider === 'openrouter' ? 'your OpenRouter model' : 'your Gemini model'}.</p>
       <label>Deck title<input id="a-title" placeholder="e.g. Onboarding a new college"></label><label>Boards<textarea id="a-desc" rows="8" placeholder="Board 1: the problem, a principal on a call asking how it works…"></textarea></label>
       <div class="acts"><button class="btn pri" data-act="gen">Write the deck</button><button class="btn" data-act="close">Cancel</button></div><p class="dim" id="a-status"></p>`;
     open('#aideck'); return;

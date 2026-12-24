@@ -1,4 +1,4 @@
-// Asking an AI: Claude when the page runs on claude.ai, your own Gemini or OpenRouter key elsewhere,
+// Asking an AI: Claude when the page runs on claude.ai, your own Claude, Gemini or OpenRouter key elsewhere,
 // and a ready-written prompt in Claude when neither is there.
 import { cfg } from './data.js';
 
@@ -19,9 +19,12 @@ export async function ask(input, { system = '', json = false, onText, tools, tie
       const r = await s(full, { ...(onText ? { onText: (x) => onText(x.text) } : {}), ...(tools ? { tools } : {}), cache: false }); return r.text;
     } catch (e) { throw friendly(e); }
   }
-  const c = cfg(); if (!c.aiKey) throw Object.assign(new Error('Add a Gemini or OpenRouter key in Settings, or open this in Claude.'), { code: 'no-ai' });
+  const c = cfg(); if (!c.aiKey) throw Object.assign(new Error('Add a Claude, Gemini or OpenRouter key in Settings, or open this in Claude.'), { code: 'no-ai' });
   let text = '';
-  if (c.aiProvider === 'openrouter') {
+  if (c.aiProvider === 'claude') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': c.aiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: c.aiModel || 'claude-sonnet-5-6', max_tokens: 12000, ...(system ? { system } : {}), messages: [{ role: 'user', content: input }] }) }).catch(() => { throw new Error('Claude can’t be reached. Check your internet.'); });
+    const j = await r.json(); if (!r.ok) throw new Error(r.status === 401 ? 'Claude says the key is wrong. Check it in Settings.' : j.error?.message || 'Claude didn’t answer.'); text = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  } else if (c.aiProvider === 'openrouter') {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + c.aiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: c.aiModel || 'google/gemini-2.5-flash', messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: input }] }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'OpenRouter error'); text = j.choices?.[0]?.message?.content || '';
   } else {
@@ -29,5 +32,5 @@ export async function ask(input, { system = '', json = false, onText, tools, tie
     const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Gemini error'); text = j.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
   }
   if (onText) onText(text);
-  return json ? JSON.parse(strip(text)) : text;
+  if (!json) return text; const t = strip(text); try { return JSON.parse(t); } catch (e) { const m = t.match(/[{[][\s\S]*[}\]]/); if (m) return JSON.parse(m[0]); throw new Error('The answer came back broken. Try once more.'); }
 }

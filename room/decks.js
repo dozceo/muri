@@ -55,12 +55,12 @@ export function savedDecks() { return lsGet('decks', []); }
 export function saveDeck(d) { const all = savedDecks().filter((x) => x.id !== d.id); all.unshift(d); while (all.length && !lsSet('decks', all)) all.pop(); return all.some((x) => x.id === d.id); }
 export function removeDeck(id) { lsSet('decks', savedDecks().filter((x) => x.id !== id)); }
 
-// Writes a new deck's content.js with the user's own AI key (Gemini or OpenRouter).
+// Writes a new deck's content.js with the user's own AI key (Claude, Gemini or OpenRouter).
 export async function generate(description) {
   const c = cfg();
   const sys = `You write content.js files for a whiteboard-deck engine. Reply with JavaScript only, no markdown fences.\n\n# API\n${KIT_API}\n\n# House style\n${STYLE}\n\n# Example board\n${EXAMPLE_BOARD}\nStart with: const REG={};\nUse chapter(...) and board(...). 3 to 8 boards, 3 to 6 steps each, few words on the board, captions carry the explanation. Never invent statistics, results or real people.`;
   let text = '';
-  if (!c.aiKey) text = await ask(description, { system: sys, tier: 'complex' });
+  if (!c.aiKey || c.aiProvider === 'claude') text = await ask(description, { system: sys, tier: 'complex' });
   else if (c.aiProvider === 'openrouter') {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + c.aiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: c.aiModel || 'google/gemini-2.5-pro', messages: [{ role: 'system', content: sys }, { role: 'user', content: description }] }) });

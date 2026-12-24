@@ -103,8 +103,8 @@ x-bench-key: &lt;BENCH_INGEST_KEY&gt;
     const c = cfg(); const decks = [...BUILT, ...savedDecks()];
     return `<h2>Whiteboard</h2><p class="dim">Decks the board can play. Import any deck built with the whiteboard-deck skill, or write one with AI from the board.</p>
       <div class="grp">${decks.map((d) => `<div class="li"><b>${esc(d.title)}</b><span class="dim">${{ live: 'live from your bench', file: 'built in', import: 'imported', ai: 'written with AI' }[d.kind]}${setOf(d.id) ? ' · ' + esc(setOf(d.id)) : ''}</span>${d.kind === 'import' || d.kind === 'ai' ? `<button class="btn sm" data-act="deck-del" data-id="${esc(d.id)}">Remove</button>` : ''}</div>`).join('')}</div>
-      <div class="grp"><h3>AI for new decks</h3><div class="row"><label>Provider<select id="s-prov"><option value="gemini" ${c.aiProvider === 'gemini' ? 'selected' : ''}>Gemini</option><option value="openrouter" ${c.aiProvider === 'openrouter' ? 'selected' : ''}>OpenRouter</option></select></label>${field('Model (optional)', 's-model', c.aiModel, 'placeholder="gemini-2.5-pro"')}</div>
-      ${field('API key', 's-ai', c.aiKey, 'type="password" autocomplete="off"')}<p class="dim">Keys stay on this computer.</p><div class="acts"><button class="btn pri" data-act="save-ai">Save</button></div></div>`;
+      <div class="grp"><h3>AI for decks and films</h3><div class="row"><label>Provider<select id="s-prov"><option value="claude" ${c.aiProvider === 'claude' ? 'selected' : ''}>Claude</option><option value="gemini" ${c.aiProvider === 'gemini' ? 'selected' : ''}>Gemini</option><option value="openrouter" ${c.aiProvider === 'openrouter' ? 'selected' : ''}>OpenRouter</option></select></label>${field('Model (optional)', 's-model', c.aiModel, 'placeholder="gemini-2.5-pro"')}</div>
+      ${field('API key', 's-ai', c.aiKey, 'type="password" autocomplete="off"')}<p class="dim">Keys stay on this computer. For Claude, make one at platform.claude.com.</p><div class="acts"><button class="btn pri" data-act="save-ai">Save</button></div></div>`;
   },
   perf() {
     const p = getPerf();
