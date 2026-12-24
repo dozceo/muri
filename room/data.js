@@ -35,7 +35,7 @@ export const KINDS = { reply: 'Reply', do: 'Do', read: 'Read' };
 const LS = 'muri.bench.';
 export function lsGet(k, d) { try { const v = localStorage.getItem(LS + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 // These follow you between devices (see kv.js); the rest stay on this device.
-const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes'];
+const SYNCED = ['custom', 'shelf', 'blocks', 'blueprints', 'done', 'light', 'today', 'todayLog', 'modes', 'deckSets'];
 export function lsSet(k, v) { let ok = true; try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { ok = false; } if (SYNCED.includes(k)) kv.set('set-' + k, v); return ok; }
 export function fromSync(key, v) { if (!key.startsWith('set-')) return false; try { localStorage.setItem(LS + key.slice(4), JSON.stringify(v)); } catch (e) { /* full */ } return true; }
 
@@ -196,6 +196,13 @@ export async function openTarget(t) {
   if (/^https?:\/\//.test(t)) { const a = document.createElement('a'); a.href = t; a.target = '_blank'; a.rel = 'noopener'; a.click(); return { ok: true }; }
   try { await navigator.clipboard.writeText(t); } catch (e) { /* refused */ }
   return { ok: false, msg: 'Folders and apps open in the Muri desktop app. Path copied.' };
+}
+
+// Hands you a file: a normal download, or Claude's own save window when the room runs on claude.ai.
+export async function saveFile(filename, data, type = 'text/plain') {
+  const d = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null; const blob = data instanceof Blob ? data : new Blob([data], { type });
+  if (d) { try { await d.save({ filename, data: blob }); return true; } catch (e) { return false; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
 
 // Items that only live on this computer (new files in Downloads when the inbox service isn't connected).

@@ -44,6 +44,13 @@ export function liveContent(mode) {
 }
 
 export const BUILT = [{ id: 'live', title: 'Today', kind: 'live' }];
+// Decks that belong together, such as a training: { deck id: name of the set }
+export const setOf = (id) => lsGet('deckSets', {})[id] || '';
+export function putInSet(id, name) { const m = { ...lsGet('deckSets', {}) }; if (name) m[id] = String(name).trim().slice(0, 30); else delete m[id]; lsSet('deckSets', m); }
+export function grouped(all) { const sets = new Map([['', []]]); all.forEach((d) => { const s = setOf(d.id); if (!sets.has(s)) sets.set(s, []); sets.get(s).push(d); }); return [...sets].filter(([, l]) => l.length); }
+export async function deckFile(d) { // the whole deck as one page that opens anywhere, without the room around it
+  if (d.kind === 'file') return (await fetch(d.src)).text(); if (d.kind === 'import') return d.html; return (await engine()).replace('/*__BENCH_CONTENT__*/', (d.kind === 'ai' ? d.js : liveContent('build')).replace(/<\/script/gi, '<\\/script'));
+}
 export function savedDecks() { return lsGet('decks', []); }
 export function saveDeck(d) { const all = savedDecks().filter((x) => x.id !== d.id); all.unshift(d); while (all.length && !lsSet('decks', all)) all.pop(); return all.some((x) => x.id === d.id); }
 export function removeDeck(id) { lsSet('decks', savedDecks().filter((x) => x.id !== id)); }

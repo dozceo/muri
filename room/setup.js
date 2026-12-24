@@ -30,6 +30,7 @@ export function applySetup(s) {
   if (s.drawers && !list(lsGet('drawers', [])).length) lsSet('drawers', list(s.drawers).slice(0, 4));
   if (s.pin) { lsSet('drawers', list(s.pin).slice(0, 4)); lsSet('drawersPinned', true); lsSet('drawerCount', list(s.pin).length > 3 ? 4 : 3); } // drawers you asked for by name
   if (s.modes && !lsGet('modes', null)) { lsSet('modes', s.modes); loadModes(); }
+  if (s.deckSets) lsSet('deckSets', { ...s.deckSets, ...lsGet('deckSets', {}) });
   if (s.wall && !lsGet('wall', null)) lsSet('wall', s.wall);
   for (const id in s.photos || {}) if (/^([pf]\d+|g-[a-z0-9]+|w-[a-z0-9-]+)$/.test(id) && /^data:image\//.test(s.photos[id])) { try { if (!localStorage.getItem(LS + 'room.' + id)) { localStorage.setItem(LS + 'room.' + id, s.photos[id]); n.photos++; } } catch (e) { /* full */ } }
   return n;

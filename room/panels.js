@@ -1,7 +1,7 @@
 // Panels over the room: inbox, block card, blueprint viewer and the whiteboard deck menu. Settings live in settings.js.
-import { store, MODE_INFO, SOURCES, KINDS, itemsFor, setItem, saveBlock, saveBlueprint, cfg, timeAgo, lsGet, lsSet, openTarget } from './data.js';
+import { store, MODE_INFO, SOURCES, KINDS, itemsFor, setItem, saveBlock, saveBlueprint, cfg, timeAgo, lsGet, lsSet, openTarget, saveFile } from './data.js';
 import { gmail, gmailOn, gmailAvailable, loadGmail } from './feeds.js';
-import { BUILT, savedDecks, saveDeck, deckFromContent, liveContent, generate, withBridge } from './decks.js';
+import { BUILT, savedDecks, saveDeck, deckFromContent, liveContent, generate, withBridge, grouped, setOf, putInSet, deckFile } from './decks.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -149,8 +149,8 @@ export function deckBar(show) { const el = $('#decks'); el.classList.toggle('on'
 function renderDeckBar() {
   const all = [...BUILT, ...savedDecks()]; const cur = all.find((d) => d.id === currentDeck) || BUILT[0];
   $('#decks').innerHTML = `<button class="dk-cur" data-act="menu" aria-expanded="${$('#decks').classList.contains('open')}"><i></i>${esc(cur.title)}<span>▾</span></button>
-    <div class="dk-menu" role="menu"><button role="menuitem" data-act="mine">My whiteboard</button><hr>${all.map((d) => `<button role="menuitem" class="${d.id === currentDeck ? 'on' : ''}" data-deck="${esc(d.id)}">${esc(d.title)}${d.kind === 'live' ? '<em>live</em>' : ''}</button>`).join('')}
-    <hr><label role="menuitem">Import a deck file…<input type="file" accept=".html,text/html" data-act="import" hidden></label><button role="menuitem" data-act="ai">New deck with AI…</button><button role="menuitem" data-act="manage">Manage decks…</button></div>`;
+    <div class="dk-menu" role="menu"><button role="menuitem" data-act="mine">My whiteboard</button><hr>${grouped(all).map(([s, l]) => (s ? `<p>${esc(s)}</p>` : '') + l.map((d) => `<button role="menuitem" class="${d.id === currentDeck ? 'on' : ''}" data-deck="${esc(d.id)}">${esc(d.title)}${d.kind === 'live' ? '<em>live</em>' : ''}</button>`).join('')).join('')}
+    <hr>${cur.kind === 'live' ? '' : '<button role="menuitem" data-act="give">Save a copy to send</button><button role="menuitem" data-act="set">' + (setOf(cur.id) ? 'Change its set…' : 'Put it in a set…') + '</button>'}<label role="menuitem">Import a deck file…<input type="file" accept=".html,text/html" data-act="import" hidden></label><button role="menuitem" data-act="ai">New deck with AI…</button><button role="menuitem" data-act="manage">Manage decks…</button></div>`;
 }
 export async function loadDeck(frame, id = currentDeck) {
   currentDeck = id; lsSet('deck', id);
@@ -167,6 +167,8 @@ async function decksAct(t, frame) {
   if (t.dataset.act === 'menu') { box.classList.toggle('open'); return renderDeckBar(); }
   box.classList.remove('open');
   if (t.dataset.act === 'mine') return hooks.myBoard();
+  if (t.dataset.act === 'give') { const d = [...BUILT, ...savedDecks()].find((x) => x.id === currentDeck); toast('Getting it ready', d.title); const ok = await saveFile(d.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() + '.html', await deckFile(d), 'text/html'); if (ok) toast('Saved', 'One file. It opens in any browser, also on a phone.'); return; }
+  if (t.dataset.act === 'set') { const d = [...BUILT, ...savedDecks()].find((x) => x.id === currentDeck), names = [...new Set(Object.values(lsGet('deckSets', {})))]; return hooks.paper(`<header><b>Which set is it in?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><p class="wp">Decks in one set stand together, such as a training for your team.</p><label>Set<input id="k-set" maxlength="30" autocomplete="off" list="k-sets" value="${esc(setOf(d.id))}" placeholder="Team training"></label><datalist id="k-sets">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><footer><button class="btn pri">Keep</button></footer>`, (el) => { putInSet(d.id, el.querySelector('#k-set').value); renderDeckBar(); }); }
   if (t.dataset.act === 'manage') return hooks.openSettings('board');
   if (t.dataset.deck) return loadDeck(frame, t.dataset.deck);
   if (t.dataset.act === 'ai') {
@@ -200,7 +202,7 @@ export function wirePanels(frame) {
   $('#block').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) blockAct(b); });
   $('#blueprint').addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b) bpAct(b); else if (e.target.id === 'blueprint') closeAll(); });
   $('#blueprint').addEventListener('change', (e) => { if (e.target.dataset.act === 'pin' && e.target.files[0]) pinFile(e.target.files[0]); });
-  $('#decks').addEventListener('click', (e) => { const b = e.target.closest('[data-deck],[data-act=ai],[data-act=menu],[data-act=manage],[data-act=mine]'); if (b) decksAct(b, frame); });
+  $('#decks').addEventListener('click', (e) => { const b = e.target.closest('[data-deck],[data-act=ai],[data-act=menu],[data-act=manage],[data-act=mine],[data-act=give],[data-act=set]'); if (b) decksAct(b, frame); });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#decks')) $('#decks').classList.remove('open'); });
   $('#decks').addEventListener('change', (e) => { if (e.target.dataset.act === 'import' && e.target.files[0]) importDeck(e.target.files[0], frame); });
   $('#aideck').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) aiAct(b, frame); });
