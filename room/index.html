@@ -43,7 +43,7 @@ body.nite #bar{background:linear-gradient(rgba(8,12,24,.6),rgba(8,12,24,0));colo
 #back kbd{font:700 10px 'JetBrains Mono';color:var(--ink2);margin-left:2px}
 #dock{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:999px;z-index:4;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);opacity:.78;transition:opacity .2s}
 #dock:hover,#dock:focus-within{opacity:1}
-#dock button{position:relative;border:0;background:transparent;height:30px;padding:0 13px;border-radius:999px;font:700 13px 'Space Grotesk';color:var(--ink);cursor:pointer}
+#dock button{position:relative;white-space:nowrap;border:0;background:transparent;height:30px;padding:0 13px;border-radius:999px;font:700 13px 'Space Grotesk';color:var(--ink);cursor:pointer}
 #dock button:hover{background:rgba(255,255,255,.75)}
 #dock button.on{background:#1d2730;color:#fff}
 body:not(.app) .apponly{display:none}

@@ -1,5 +1,11 @@
 # What's new
 
+## 2.8
+- All my work: one sheet with every project. What it is, why it matters, how important, what's next, when it's due, and where it stands in the room. Tap Work, or press A
+- Say it once. "The website needs new prices by Friday" lands on the right project, with the day. Write it, or speak it
+- One brief for all your AI tools. Choose a folder in Settings, AI tools, and Muri keeps WORK.md up to date there. What a tool finishes comes back as a letter you say yes or no to
+- Undo, right after something is filed
+
 ## 2.7
 - Boxes on the shelf can hold several projects. Open one and look through everything in it, held up in front of the shelf
 - The sales ledger: a book on the side of the bench. What you sell, the price, who it's for, how you say it, what to improve, and the money that came in. A red mark means a page needs work
