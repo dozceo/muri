@@ -48,6 +48,7 @@ import * as ADAPT from './adapt.js';
 import * as BOOKS from './books.js';
 import { createLibrary } from './library.js';
 import { createReader } from './reader.js';
+import { clapper } from './clapper.js';
 import { createPet } from './pet.js';
 import { warm } from './pieces.js';
 import { workBrief } from './brief.js';
@@ -425,7 +426,8 @@ function updateProjects(pop) {
 const camG = new THREE.Group(); put(camG, WSX, 2.078, WSZ - 0.5, 0, 0.5); shelf.add(action(camG, 'Camera', 'hobby · reels'));
 add(camG, put(box(0.13, 0.085, 0.075, M.black, 0.01), 0, 0.0425, 0));
 add(camG, put(cyl(0.032, 0.035, 0.07, std({ color: 0x232426, roughness: 0.35, metalness: 0.3 }), 24), 0.095, 0.042, 0, 0, 0, Math.PI / 2));
-const ard = put(mesh(new THREE.BoxGeometry(0.008, 0.07, 0.093), [std({ map: T('pcb.jpg', { rot: Math.PI / 2 }), roughness: 0.5 }), M.black, M.black, M.black, M.black, M.black]), WSX + 0.02, 2.115, WSZ - 0.2, 0, 0, 0.25);
+const ard = put(mesh(new THREE.BoxGeometry(0.008, 0.07, 0.093), [std({ map: T('pcb.jpg', { rot: Math.PI / 2 }), roughness: 0.5 }), M.black, M.black, M.black, M.black, M.black]), WSX + 0.03, 2.115, WSZ - 0.055, 0, 0, 0.25);
+const slate = clapper({ small: true }); slate.root.scale.setScalar(0.235); put(slate.root, WSX - 0.03, 2.078, WSZ - 0.245, 0, Math.PI / 2 - 0.12); slate.open(0.55); slate.root.userData.film = 1; shelf.add(action(slate.root, 'Film desk · make a film from one idea', ''));
 shelf.add(action(ard, 'Arduino · circuits', 'hobby · LTspice and Arduino IDE'));
 const ico = put(mesh(new THREE.IcosahedronGeometry(0.075, 0), M.gold), WSX, 2.155, WSZ + 0.08, 0.3, 0.6, 0); shelf.add(action(ico, 'Blender sculpture', 'hobby · .glb models'));
 add(shelf, put(cyl(0.06, 0.05, 0.11, M.terracotta), WSX, 2.133, WSZ + 0.36));
@@ -551,6 +553,8 @@ const house = createHouse({ mats: { maple: M.oakLight }, env: scene.environment,
 house.camera.aspect = innerWidth / innerHeight; house.camera.updateProjectionMatrix();
 const library = createLibrary({ env: scene.environment, wood: M.walnut, phone: PHONE, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { changed: () => started && bar2() } });
 const reader = createReader({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), changed: (f) => roomsChanged(f), closed: () => { document.body.classList.remove('reading'); library.closeBook(); bar2(); } });
+// the film desk opens on top of the room (filmdesk.js). Its parts are only fetched when you first use it
+let desk = null, desking = false; async function makeFilm(id) { if (desking) return; desking = true; try { if (view === 'shelf' && !reduced()) animate(420, (k) => slate.open(k < 0.55 ? 0.55 + k * 0.8 : Math.max(0, 1 - (k - 0.55) * 4))); if (!desk) { const m = await import('./filmdesk.js'); desk = m.createDesk({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), closed: () => { document.body.classList.remove('filming'); slate.open(0.55); kick(); } }); } closeAll(); await desk.open(id); document.body.classList.add('filming'); } catch (e) { console.warn('film desk', e); toast('The film desk didn’t open', e.message); } desking = false; }
 const cam = () => (sc === 'house' ? house.camera : sc === 'library' ? library.camera : camera);
 let houseUp = false; function buildHouse() { if (houseUp) return; houseUp = true; if (LINES) house.scene.background = null; house.layout(); house.setDay(dayNow()); house.liftTo('ops', true); setTimeout(() => house.liftTo('studio'), 900); }
 function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : scene; renderPass.camera = gtao.camera = cam(); renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
@@ -759,7 +763,7 @@ function saveThought(text) { // say it once: it finds the project, the day and w
 const work = createWork({ toast: (t, s, x) => toast(t, s, x), changed: (fl, light) => roomsChanged(fl, light), say: (t) => saveThought(t), visit: (id) => visit(id), mat: (id) => rollOut(id), newProject: () => newRoom() });
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ work: () => work.open(x), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
+  ({ film: () => makeFilm(x), work: () => work.open(x), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
     'new-from': () => { const id = P.newId('r'), name = String(x).split(/[\\/]/).filter(Boolean).pop(); lsSet('newDirs', lsGet('newDirs', []).filter((f) => f !== x)); P.saveRoom({ id, floor: 'build', name: name.slice(0, 40), state: 'on', next: '', left: '', trail: [], links: [], bp: '', dir: x, kit: ['folder'], order: Date.now() }); roomsChanged('build', true); toast(name, 'It’s on the shelf', { label: 'Open it', fn: () => visit(id) }); }, go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 /* ---------- today's three, and what each of the four boxes holds ---------- */
@@ -831,7 +835,7 @@ document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('cli
 $('#gear').addEventListener('click', () => openSettings());
 $('#search').addEventListener('click', () => openPalette());
 addEventListener('keydown', (e) => {
-  if (reader.isOpen() && reader.key(e)) return;
+  if (desk?.isOpen() && desk.key(e)) return; if (reader.isOpen() && reader.key(e)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openPalette(); }
   if (e.key === 'Escape' && $('#settings.on')) return closeSettings(); if (work.isOpen()) { if (e.key === 'Escape') work.close(); return; }
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -901,7 +905,7 @@ canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
   if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData; if (a === wins.root) return wins.open();
   if (u.modeKey) return u.modeKey === mode ? editBox(mode) : switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(u.local ? a.worldToLocal(h.point.clone()) : null); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
   if (a === pet.group) return speak(pet.tap()); if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
-  if (u.library) return goTo('library'); if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
+  if (u.film) return makeFilm(); if (u.library) return goTo('library'); if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
   if (u.level) return start.pick(u.level); if (a === stand && level() === 1) return oneThing();
   if (a === ledger.root) { if (view !== 'ledger') return goTo('ledger'); const w = ledger.tap(h.point); return w ? ledgerAct(w) : undefined; }
   if (a === stand) { if (view !== 'today') return goTo('today'); const w = day.partOf(h.object); if (w === 'date' || !todayList()[w]) return writeToday(); const it = day.tick(w); if (it?.done) { const l = DAY.today().items; toast(l.every((q) => q.done) ? 'All done for today' : 'Done', l.every((q) => q.done) ? 'The bead for today is green.' : it.t); } return bar2(); } if (a === clock.group) return view === 'clock' ? undefined : goTo('clock');
@@ -922,7 +926,7 @@ addEventListener('dragover', (e) => { e.preventDefault(); document.body.classLis
 addEventListener('dragleave', () => document.body.classList.remove('dropping'));
 addEventListener('drop', async (e) => {
   e.preventDefault(); document.body.classList.remove('dropping');
-  const all = [...(e.dataTransfer.files || [])]; if (!all.length) return;
+  const all = [...(e.dataTransfer.files || [])]; if (!all.length) return; if (desk?.isOpen()) return desk.files(all);
   if (view === 'library') { const l = all.filter((x) => /\.(pdf|epub)$/i.test(x.name)); return l.length ? addBooks(l) : toast('Not added', 'Books are PDF or EPUB files.'); }
   const img = all.find((x) => x.type.startsWith('image/')); const onDrawer = e.target.closest && e.target.closest('#desk');
   if (APP?.houseDrop && sc === 'house') { const c = house.pick(aim(e.clientX, e.clientY).ray); const r = c && P.room(c.id); if (r) { const x = await APP.houseDrop(P.floorOf(r.floor).name, r.name, all.map((f) => APP.pathFor(f)).filter(Boolean)); toast(x.copied ? 'Put in ' + r.name : 'Nothing copied', x.copied ? x.copied + ' item' + (x.copied > 1 ? 's' : '') : x.error || ''); return visit(r.id, { house: 1 }); } }
@@ -946,7 +950,7 @@ const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbo
 function gesture(dx, dy, pinch) {
   const now = performance.now();
   if (now < G.lock) { G.lock = Math.max(G.lock, now + 220); return; } // let one swipe's momentum die out: one swipe, one jump
-  if (modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || reader.isOpen() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
+  if (modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || reader.isOpen() || desk?.isOpen() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
   if (pinch) dy *= 5;
   if (Math.abs(dx) >= Math.abs(dy)) G.x += dx; else G.y += dy;
   G.last = now;
@@ -992,7 +996,7 @@ function aimCamera() {
 }
 function renderNow() { gtao.enabled = perf.ao; bloom.enabled = perf.bloom; aimCamera(); composer.render(); }
 function frame(now) {
-  requestAnimationFrame(frame); if (resting) { lastT = now; return; } const dt = Math.min(0.06, (now - lastT) / 1000); lastT = now; moving = false;
+  requestAnimationFrame(frame); if (resting || desk?.isOpen()) { lastT = now; return; } const dt = Math.min(0.06, (now - lastT) / 1000); lastT = now; moving = false;
   if (tween) {
     const t = tween; const k = Math.min(1, (now - t.t0) / t.dur), e = ease(k);
     cur.pos.lerpVectors(t.fromP, t.toP, e); cur.at.lerpVectors(t.fromA, t.toA, e); cur.fov = t.fromF + (t.toF - t.fromF) * e;
@@ -1057,7 +1061,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
 if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { pet, petSays, library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__house = { film: () => desk, makeFilm, pet, petSays, library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };

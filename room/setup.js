@@ -29,9 +29,11 @@ export function applySetup(s) {
   if (s.apps) { const now = lsGet('apps', null) || APPS_DEFAULT.map((a) => ({ ...a })), names = new Set(now.map((a) => a.name.toLowerCase())); lsSet('apps', [...now, ...list(s.apps).filter((a) => a.name && a.target && !names.has(a.name.toLowerCase()))]); }
   if (s.drawers && !list(lsGet('drawers', [])).length) lsSet('drawers', list(s.drawers).slice(0, 4));
   if (s.pin) { lsSet('drawers', list(s.pin).slice(0, 4)); lsSet('drawersPinned', true); lsSet('drawerCount', list(s.pin).length > 3 ? 4 : 3); } // drawers you asked for by name
+  if (s.level && !lsGet('level', 0)) lsSet('level', s.level);
   if (s.modes && !lsGet('modes', null)) { lsSet('modes', s.modes); loadModes(); }
   if (s.ledger && !(lsGet('ledger', null)?.items || []).length) lsSet('ledger', s.ledger);
   if (s.libNames) lsSet('libNames', s.libNames);
+  if (s.brands && !(lsGet('filmBrands', []) || []).length) lsSet('filmBrands', s.brands);
   if (s.deckSets) lsSet('deckSets', { ...s.deckSets, ...lsGet('deckSets', {}) });
   if (s.wall && !lsGet('wall', null)) lsSet('wall', s.wall);
   for (const id in s.photos || {}) if (/^([pf]\d+|g-[a-z0-9]+|w-[a-z0-9-]+)$/.test(id) && /^data:image\//.test(s.photos[id])) { try { if (!localStorage.getItem(LS + 'room.' + id)) { localStorage.setItem(LS + 'room.' + id, s.photos[id]); n.photos++; } } catch (e) { /* full */ } }
