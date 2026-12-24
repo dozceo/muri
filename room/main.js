@@ -93,6 +93,7 @@ if (!LINES) scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).tex
 scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.05, 60);
+let sc = 'room'; // which scene is on screen: 'room', 'house' or 'library'
 const narrow = () => innerWidth < 760;
 
 /* ---------------- textures ---------------- */
@@ -535,7 +536,6 @@ function applyPerf() {
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dayAt = (h) => Math.min(smooth(5.5, 7.6, h), 1 - smooth(17.2, 19, h));
 function dayNow() { const q = new URLSearchParams(location.search).get('h'); const m = lsGet('light', 'clock'); if (m === 'day') return 1; if (m === 'night') return 0; const d = new Date(); return dayAt(q ? Number(q) : d.getHours() + d.getMinutes() / 60); }
-let sc = 'room'; // which scene is on screen: 'house' or 'room'
 let amb = -1, ambGoal = 1; const C = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
 function lightRoom(d) {
   amb = d; if (LINES) { document.body.classList.toggle('nite', true); drawn.m.uniforms.night.value = Math.max(focus.state.k * 0.9, (1 - d) * 0.45); return kick(); } const dusk = Math.max(0, 1 - Math.abs(d - 0.45) / 0.45);
@@ -555,7 +555,7 @@ const library = createLibrary({ env: scene.environment, wood: M.walnut, phone: P
 const reader = createReader({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), changed: (f) => roomsChanged(f), closed: () => { document.body.classList.remove('reading'); library.closeBook(); bar2(); } });
 // the film desk opens on top of the room (filmdesk.js). Its parts are only fetched when you first use it
 let desk = null, desking = false; async function makeFilm(id) { if (desking) return; desking = true; try { if (view === 'shelf' && !reduced()) animate(420, (k) => slate.open(k < 0.55 ? 0.55 + k * 0.8 : Math.max(0, 1 - (k - 0.55) * 4))); if (!desk) { const m = await import('./filmdesk.js'); desk = m.createDesk({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), closed: () => { document.body.classList.remove('filming'); slate.open(0.55); kick(); } }); } closeAll(); await desk.open(id); document.body.classList.add('filming'); } catch (e) { console.warn('film desk', e); toast('The film desk didn’t open', e.message); } desking = false; }
-const cam = () => (sc === 'house' ? house.camera : sc === 'library' ? library.camera : camera);
+function cam() { return sc === 'house' ? house.camera : sc === 'library' ? library.camera : camera; }
 let houseUp = false; function buildHouse() { if (houseUp) return; houseUp = true; if (LINES) house.scene.background = null; house.layout(); house.setDay(dayNow()); house.liftTo('ops', true); setTimeout(() => house.liftTo('studio'), 900); }
 function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : scene; renderPass.camera = gtao.camera = cam(); renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
 
@@ -1042,7 +1042,7 @@ kv.on((key, v) => { // something changed on another device
 async function boot(saved) {
   await canvasReady; MODES.forEach((m) => { keyTex[m].forEach((k) => k.dispose()); keyTex[m] = [keyCanvas(m, false), keyCanvas(m, true)]; }); paintKeys(); if (saved?.mode && MODES.includes(saved.mode)) mode = saved.mode; if (saved?.view && known(saved.view) && !['plan', 'kick'].includes(saved.view)) view = saved.view;
   document.body.classList.toggle('narrow', narrow()); lightRoom(dayNow()); ambGoal = amb; applyMurals(); rug.visible = custom.rug !== false; try { await refresh(true); } catch (e) { console.error('refresh failed', e.stack || e); } paintKeys(); updateProjects(); updateCases(); mats.refresh(); radio.set({ b: batt ? batt.level : 1, plug: batt ? batt.charging : true }); radio.paint(); batt?.addEventListener('levelchange', () => radio.set({ b: batt.level })); batt?.addEventListener('chargingchange', () => { radio.set({ plug: batt.charging }); }); clock.repaint(); clock.tick(false); lava.update(0.1, MU.levels(), 1 - amb); wboard.repaintTexture(); computeZoneBoxes(); countMail();
-  const inHouse = view === 'house'; if (inHouse) buildHouse(); setScene(inHouse ? 'house' : 'room'); snap(goal(view)); started = true; updateHud(); shadowsDirty(); initPeek(); setLevel(); syncFocus(); const fresh = !chosen() && !SHOT, morning = !fresh && closing.morning(); if (fresh) { clear('start', true); (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { start.open(true); }, reduced() ? 100 : 1500)); } if (!fresh) { const m = lsGet('mat', ''); if (m && P.room(m) && !morning && !focus.state.on) mats.open(m); else closing.check(true); } setInterval(() => closing.check(), 60000);
+  const inHouse = view === 'house'; if (inHouse) buildHouse(); setScene(inHouse ? 'house' : 'room'); snap(goal(view)); started = true; pet.reload().then(() => pet.follow(sc === 'room' ? view : '', view === 'room' ? '' : comes(view))); updateHud(); shadowsDirty(); initPeek(); setLevel(); syncFocus(); const fresh = !chosen() && !SHOT, morning = !fresh && closing.morning(); if (fresh) { clear('start', true); (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { start.open(true); }, reduced() ? 100 : 1500)); } if (!fresh) { const m = lsGet('mat', ''); if (m && P.room(m) && !morning && !focus.state.on) mats.open(m); else closing.check(true); } setInterval(() => closing.check(), 60000);
   if (inHouse && !SHOT && !saved && !reduced()) house.intro(); if (view === 'room' && !SHOT && !saved && !reduced()) { const g = goal('room'); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.05, 0.9)), at: g.at, fov: g.fov }); (window.muriIntro?.opened || Promise.resolve()).then(() => { if (view === 'room' && !tween) fly(goal('room'), 1700); }); }
   try { renderer.setRenderTarget(composer.renderTarget1); await warm(renderer, scene, camera); } catch (e) { /* compiled on first draw instead */ } renderer.setRenderTarget(null); // shaders build in the background, so the opening stays smooth
   if (morning && !SHOT && view === 'room') (window.muriIntro?.opened || Promise.resolve()).then(() => setTimeout(() => { if (view === 'room' && !sheetOpen() && !modalOpen()) goTo('card'); }, reduced() ? 200 : 2300));

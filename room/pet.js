@@ -82,5 +82,5 @@ export function createPet({ room, stops, roam, size = 0.98, camera, kick, shadow
     if (speed < 0.01) S.flying = false; else S.flying = true; set(t / 1000); S.who.step(dt, now(speed)); things(t / 1000); const sh = fly || t - S.shT > 160; if (sh) S.shT = t; return sh ? 2 : 1;
   }
   function show(on) { S.on = on; lsSet('pet', on); spot.visible = blob.visible = on; if (on) check(); shadows(); kick(); }
-  S.ready = load(); return { group: spot, state: S, play: act, check, frame, show, go, follow, flies: (on) => { S.fly = on; lsSet('petFly', on); }, gaze: (v) => { S.gaze = v; }, reload: load, tap: () => { const w = hooks.say(); if (!hooks.sleepy()) act(Math.random() < 0.7 ? 'wave' : 'jump'); S.who?.talk?.(w?.t || ''); return w; }, over: () => { spot.updateMatrixWorld(true); return tilt.localToWorld(new THREE.Vector3(0, (S.who?.top || 1) + 0.03, 0)); } };
+  return { group: spot, state: S, play: act, check, frame, show, go, follow, flies: (on) => { S.fly = on; lsSet('petFly', on); }, gaze: (v) => { S.gaze = v; }, reload: load, tap: () => { const w = hooks.say(); if (!hooks.sleepy()) act(Math.random() < 0.7 ? 'wave' : 'jump'); S.who?.talk?.(w?.t || ''); return w; }, over: () => { spot.updateMatrixWorld(true); return tilt.localToWorld(new THREE.Vector3(0, (S.who?.top || 1) + 0.03, 0)); } };
 }
