@@ -172,10 +172,12 @@ const trayMenu = () => Menu.buildFromTemplate([
   { label: 'Reload the room', click: () => win && win.reload() },
   { label: 'Restart Muri', click: restart },
   { type: 'separator' },
+  { label: 'Restart Muri', click: () => again() },
   { label: 'Quit (back to the normal desktop)', click: () => app.quit() },
 ]);
 
 function restart() { quitting = true; app.relaunch(); app.quit(); }
+async function again() { let s = null; try { s = await desk?.updates(true); } catch (e) { /* no matter */ } if (s?.next) { const r = await desk.install(); if (r.ok) return { ok: true, version: r.version }; } setTimeout(restart, 250); return { ok: true }; } // a new version that is waiting comes along
 
 /* ---------- opening things ---------- */
 const expand = (t) => t.replace(/%([A-Za-z0-9_()]+)%/g, (m, k) => process.env[k] ?? m);
@@ -439,6 +441,7 @@ handle('desk:peek', (p) => desk.peek(p));
 handle('desk:newest', async (d, n) => { if (typeof d !== 'string' || !path.isAbsolute(d) || !fs.existsSync(d)) return []; const l = desk.newest(d, Math.min(8, Number(n) || 4)); await Promise.all(l.map(async (f) => { f.icon = await iconFor(f.path, path.extname(f.path).toLowerCase()); })); return l; });
 handle('desk:update', (asked) => (asked ? desk.updates(true) : desk.state()));
 handle('desk:install', () => desk.install());
+handle('room:restart', () => again());
 handle('desk:goBack', () => desk.goBack());
 handle('desk:keep', () => desk.keep());
 handle('desk:softGL', (on) => { cfg.softGL = !!on; saveCfg(); setTimeout(restart, 300); return { ok: true }; });

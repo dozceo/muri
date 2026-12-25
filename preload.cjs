@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('bench', {
   peek: (p) => ipcRenderer.invoke('desk:peek', String(p)),
   newest: (dir, n) => ipcRenderer.invoke('desk:newest', String(dir), Number(n) || 4),
   updates: (asked) => ipcRenderer.invoke('desk:update', !!asked),
+  restart: () => ipcRenderer.invoke('room:restart'),
   install: () => ipcRenderer.invoke('desk:install'),
   goBack: () => ipcRenderer.invoke('desk:goBack'),
   keepNew: () => ipcRenderer.invoke('desk:keep'),

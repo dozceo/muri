@@ -850,6 +850,8 @@ dbar.addEventListener('click', async (e) => {
 $('#back').addEventListener('click', goBack);
 document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('click', () => { const v = b.dataset.v; if (v === 'desktop') return toggleDesktop(); if (v === 'apps') return apps.toggle(); if (v === 'left') return leftOff(); if (v === 'work') return work.open(); if (v === 'note') return openPalette('note'); if (v === 'house' && view === 'place') return closeSheet(); goTo(v); }));
 $('#gear').addEventListener('click', () => openSettings());
+const againLabel = () => { const n = update?.next?.version, b = $('#again'), t = n ? 'Restart and open Muri ' + short(n) : 'Restart Muri'; b.title = t; b.setAttribute('aria-label', t); b.querySelector('i').hidden = !n; };
+$('#again').addEventListener('click', async (e) => { const b = e.currentTarget; if (b.classList.contains('go')) return; b.classList.add('go'); document.activeElement?.blur?.(); toast(update?.next ? 'Opening Muri ' + short(update.next.version) : 'Muri starts again now', 'Everything you wrote is kept.'); await new Promise((r) => setTimeout(r, 700)); if (!APP?.restart) return location.reload(); const r = await APP.restart().catch(() => null); if (!r?.ok) { b.classList.remove('go'); toast('Not restarted', r?.error || 'Try RESTART.bat in the Muri folder.'); } });
 $('#search').addEventListener('click', () => openPalette());
 addEventListener('keydown', (e) => {
   if (desk?.isOpen() && desk.key(e)) return; if (reader.isOpen() && reader.key(e)) return;
@@ -1109,7 +1111,7 @@ async function wireApp() {
   if (APP.windows) {
     const see = (l) => { wins.set(l || []); mats.windows(); }; APP.onWindows(see); APP.onPics((o) => wins.pics(o)); APP.windows().then((x) => { see(x?.list); if (x?.pics) wins.pics(x.pics); }).catch(() => {});
     const loud = (v) => { if (v && v.v >= 0) { radio.set({ v: v.v, m: v.m }); if (view === 'radio') bar2(); } }; APP.onVolume(loud); APP.volume().then(loud).catch(() => {}); APP.onCheckup((x) => { report = x; tag.set(x); if (view === 'tag') bar2(); }); APP.checkup().then((x) => { if (x?.rows) { report = x; tag.set(x); } }).catch(() => {});
-    const ship = (u) => { if (!u) return; update = u; if (parcel.set(u) && u.next) toast('A new Muri has arrived', 'It’s on the stool by the bench.'); if (view === 'parcel') bar2(); }; APP.onUpdate(ship); APP.updates().then(ship).catch(() => {});
+    const ship = (u) => { if (!u) return; update = u; againLabel(); if (parcel.set(u) && u.next) toast('A new Muri has arrived', 'It’s on the stool by the bench.'); if (view === 'parcel') bar2(); }; APP.onUpdate(ship); APP.updates().then(ship).catch(() => {});
   }
   APP.onToolLines?.((l) => { const n = SUG.fromTools(l); if (n) { refresh(true); toast(n === 1 ? 'A letter from your AI tools' : n + ' letters from your AI tools', 'It’s in the inbox.'); } }); briefNow();
   APP.onShow(() => { kick(); if (store.live) refresh(); });
