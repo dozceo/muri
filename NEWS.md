@@ -1,5 +1,11 @@
 # What's new
 
+## 3.6
+- Three performance modes, in the card under the memory light, in search and in the tray menu. Full speed, Everyday and Saver. Everyday is Windows exactly as you had it: Muri writes that down before it changes anything, and puts it back when you choose Everyday or quit
+- Saver goes further than Windows' own: best-efficiency power mode, energy saver, no processor bursts, a 60 Hz screen, earlier naps, and the 3D room resting as a still picture on the small graphics chip. It can come on by itself at 25% battery
+- Muri reads the watts from the battery and remembers them for each mode, so you see what a mode really saves on your laptop
+- A scan for what you don't need: helpers running without a window, programs you haven't used, what keeps the big graphics chip awake, what starts with Windows, and settings that cost more than they give. Each has its reason and one button. Nothing happens until you tap
+
 ## 3.5
 - A memory light beside the restart button. The ring fills as memory does, and turns amber, then red. Tap it to see what fills it, biggest first
 - Naps, the way a Mac does it: a program you haven't used for a while runs on the economical cores and is the first to have its memory packed away. It stays open and wakes when you click it. Programs that are on the screen, playing, recording or working are left alone, and games are never touched. Turn it on in the memory card
