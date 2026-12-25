@@ -1,5 +1,12 @@
 # What's new
 
+## 3.3
+- Whiteboard decks answer every tap again: the deck list, the slides, a finger on the glass, and the arrow keys. Resting your fingers on the touchpad no longer hides the slide; a real swipe still takes you on
+- New version, beside a deck's name: say what should change and AI builds v2, v3 and so on. Every new board is tried out first, and you keep all the versions. v1 and v2 are one tap apart
+- You can also ask for it: press Ctrl+K and type or say "build v2 of the whiteboard and make it shorter"
+- Without an AI key, Muri copies the whole request for your own Claude chat, and makes the version from the answer you paste back
+- A button that lets a deck fill the window
+
 ## 3.2
 - The Windows key and the Copilot key can open Muri. Press one on its own, or twice, and choose what happens: search, your apps, a thought, a thought you say out loud, the room, your companion or Claude. Settings, Windows app
 - Win+E, Win+Shift+S and the others stay as they are, and Ctrl+Esc still opens Start
