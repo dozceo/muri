@@ -1,5 +1,11 @@
 # What's new
 
+## 3.7
+- The scan puts similar things together: HP and OMEN helpers, phone and remote control, browsers in the background, chat, game launchers, widgets and so on. Tick a whole group or open it and pick
+- One button ends everything you ticked and stops it from starting with Windows: its startup entry, its service and its scheduled task. Windows asks you once
+- What you switched off is listed under Kept off, and each can be put back. If a program switches itself on again, Muri tells you
+- Keys, touchpad, sound, graphics drivers, antivirus and the browsers' safety updates are never offered
+
 ## 3.6.1
 - The scan knows many more extras: the laptop maker's helpers, projector and phone-remote tools, widgets, and Store programs that start with Windows
 - Helpers that start with Windows can rest in one tap, with one question from Windows, and go back the same way
