@@ -73,6 +73,7 @@ if (LINES) useLines();
 const canvas = $('#c');
 const batt = navigator.getBattery ? await Promise.race([navigator.getBattery().catch(() => null), new Promise((r) => setTimeout(r, 400, null))]) : null;
 if (batt) power.battery = !batt.charging;
+if (APP?.getConfig) try { power.saver = (await APP.getConfig())?.mode === 'saver'; if (power.saver) power.battery = true; } catch (e) { /* as usual */ }
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: power.battery ? 'low-power' : 'high-performance', preserveDrawingBuffer: SHOT }); } catch (e) { noPicture(); throw e; } // on battery, don't wake the big graphics chip
 function noPicture() { // no working graphics driver: the app starts again with the processor drawing the blueprint room
   lsSet('room3d', 'lines'); if (APP?.softGL && !sessionStorage.getItem('muri.soft')) { sessionStorage.setItem('muri.soft', '1'); APP.softGL(true); return; }
@@ -529,7 +530,7 @@ if (!LINES) composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.17, 0.6, 1.0);
 if (!LINES) { composer.addPass(bloom); composer.addPass(new OutputPass()); }
 gtao.enabled = perf.ao && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom;
-if (batt) batt.addEventListener('chargingchange', () => { power.battery = !batt.charging; if (perf.preset === 'auto') applyPerf(); });
+if (batt) batt.addEventListener('chargingchange', () => { power.battery = !batt.charging || !!power.saver; if (perf.preset === 'auto') applyPerf(); });
 function applyPerf() {
   perf = getPerf();
   renderer.setPixelRatio(pixelRatio()); composer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
@@ -778,7 +779,7 @@ function saveThought(text) { // say it once: it finds the project, the day and w
 const work = createWork({ toast: (t, s, x) => toast(t, s, x), changed: (fl, light) => roomsChanged(fl, light), say: (t) => saveThought(t), visit: (id) => visit(id), mat: (id) => rollOut(id), newProject: () => newRoom() });
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ memory: () => memory.open(), remake: () => { setDeck(true, x); remakePanel(deckFrame, String(y || ''), String(x || ''), !!a[3]); }, dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), pet: () => (pet.here() || view === 'den' ? denGo(x || 'home') : openSettings('look')), work: () => work.open(x), apps: () => apps.open(), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
+  ({ memory: () => memory.open(), scan: () => memory.scan(), runmode: () => memory.go(x), remake: () => { setDeck(true, x); remakePanel(deckFrame, String(y || ''), String(x || ''), !!a[3]); }, dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), pet: () => (pet.here() || view === 'den' ? denGo(x || 'home') : openSettings('look')), work: () => work.open(x), apps: () => apps.open(), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
     'new-from': () => { const id = P.newId('r'), name = String(x).split(/[\\/]/).filter(Boolean).pop(); lsSet('newDirs', lsGet('newDirs', []).filter((f) => f !== x)); P.saveRoom({ id, floor: 'build', name: name.slice(0, 40), state: 'on', next: '', left: '', trail: [], links: [], bp: '', dir: x, kit: ['folder'], order: Date.now() }); roomsChanged('build', true); toast(name, 'It’s on the shelf', { label: 'Open it', fn: () => visit(id) }); }, go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 /* ---------- today's three, and what each of the four boxes holds ---------- */
@@ -1024,7 +1025,8 @@ function aimCamera() {
 let slowMs = 8, wasRaw = 0;
 function renderNow() { gtao.enabled = perf.ao && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom; aimCamera(); composer.render(); }
 function frame(now) {
-  requestAnimationFrame(frame); if (resting || desk?.isOpen()) { lastT = now; return; } const dt = Math.min(0.06, (now - lastT) / 1000); lastT = now; moving = false;
+  requestAnimationFrame(frame); if (resting || desk?.isOpen()) { lastT = now; return; } if (power.saver && now - lastT < 30) return; // saver: 30 pictures a second at most
+  const dt = Math.min(0.06, (now - lastT) / 1000); lastT = now; moving = false;
   if (tween) {
     const t = tween; const k = Math.min(1, (now - t.t0) / t.dur), e = ease(k);
     cur.pos.lerpVectors(t.fromP, t.toP, e); cur.at.lerpVectors(t.fromA, t.toA, e); cur.fov = t.fromF + (t.toF - t.fromF) * e;

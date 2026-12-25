@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Muri, resting</title>
+<style>
+@font-face{font-family:'Space Grotesk';src:url(fonts/space-grotesk-latin-500-normal.woff2) format('woff2');font-weight:500}
+@font-face{font-family:'Space Grotesk';src:url(fonts/space-grotesk-latin-700-normal.woff2) format('woff2');font-weight:700}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#23282c;color:#fff;font:500 15px 'Space Grotesk',system-ui,sans-serif;user-select:none}
+#pic{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.62)}#pic[hidden]{display:none}
+main{position:fixed;left:50%;bottom:8vh;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center}#t{margin:0;font-weight:700;font-size:72px;line-height:1;font-variant-numeric:tabular-nums}#s{margin:10px 0 22px;font-size:16px;color:#e4e9ec}
+button{font:700 15px 'Space Grotesk',system-ui;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:rgba(20,26,31,.72);color:#fff;cursor:pointer;margin:0 4px}button:hover{background:rgba(48,58,66,.9)}button:focus-visible{outline:3px solid #fff;outline-offset:2px}button:disabled{opacity:.6}.pri{background:#fff;color:#1d2730;border-color:#fff}.pri:hover{background:#e6eaec}
+</style></head>
+<body><img id="pic" src="still.jpg" alt="" hidden><main><p id="t"></p><p id="s">Saver is on. The room is resting.</p><button id="wake" class="pri">Wake the room</button><button id="find">Find anything</button><button id="day">Back to Everyday</button></main>
+<script src="still.js"></script></body></html>

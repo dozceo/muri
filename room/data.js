@@ -180,7 +180,7 @@ export const PERF_PRESETS = {
 };
 export const power = { battery: false, nvidia: false };
 export function getPerf() {
-  const p = lsGet('perf', { preset: PHONE ? 'phone' : 'auto' }); const key = p.preset === 'auto' ? (power.battery ? 'battery' : power.nvidia ? 'beautiful' : 'balanced') : p.preset;
+  const p = lsGet('perf', { preset: PHONE ? 'phone' : 'auto' }); if (power.saver) return { ...PERF_PRESETS.battery, preset: p.preset || 'auto', runs: 'battery' }; const key = p.preset === 'auto' ? (power.battery ? 'battery' : power.nvidia ? 'beautiful' : 'balanced') : p.preset;
   const { preset, ...own } = p; return { ...(PERF_PRESETS[key] || PERF_PRESETS.balanced), ...(preset === 'auto' ? {} : own), preset: preset || 'auto', runs: key };
 }
 export function savePerf(p) { return lsSet('perf', p); }

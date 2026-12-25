@@ -4,7 +4,7 @@ const path = require('path'); const fs = require('fs'); const os = require('os')
 const readZip = require('./zip.cjs');
 const { BrowserWindow, desktopCapturer, nativeImage, powerMonitor, screen, globalShortcut, net } = require('electron');
 
-module.exports = function makeDesk({ app, ask, win, hwnd, send, cfg, saveCfg, isAttached, reattach, isResting, shortcuts, pc, iconFor, quit, IS_WIN, PKG, started }) {
+module.exports = function makeDesk({ app, ask, win, hwnd, send, cfg, saveCfg, isAttached, reattach, isResting, isStill = () => false, shortcuts, pc, iconFor, quit, IS_WIN, PKG, started }) {
   const DATA = app.getPath('userData'), HERE = app.getAppPath(); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const timers = []; const every = (ms, f) => { const t = setInterval(f, ms); t.unref?.(); timers.push(t); };
 
@@ -158,7 +158,7 @@ module.exports = function makeDesk({ app, ask, win, hwnd, send, cfg, saveCfg, is
   function keep() { cfg.updated = null; saveCfg(); try { fs.rmSync(OLD, { recursive: true, force: true }); } catch (e) { /* in use */ } tellUpdate(); return state(); }
 
   function start() {
-    if (IS_WIN) { const slow = () => powerMonitor.isOnBatteryPower(); let n = 0; every(2000, () => { n++; if (slow() && n % 2) return; if (isResting() && n % 3) return; look(); if (Date.now() - shotAt > (slow() ? 60000 : 20000)) shoot(); }); look().then(() => setTimeout(shoot, 1500)); }
+    if (IS_WIN) { const slow = () => powerMonitor.isOnBatteryPower() || cfg.mode === 'saver'; let n = 0; every(2000, () => { n++; if (isStill()) return; if (slow() && n % 2) return; if (isResting() && n % 3) return; look(); if (Date.now() - shotAt > (slow() ? 60000 : 20000)) shoot(); }); look().then(() => setTimeout(shoot, 1500)); }
     powerMonitor.on('resume', woke); powerMonitor.on('on-ac', () => send('desk:power', false)); powerMonitor.on('on-battery', () => send('desk:power', true));
     setTimeout(() => checkup('at the start'), 9000); every(24 * 3600e3, () => checkup('daily')); setTimeout(updates, 15000); every(24 * 3600e3, () => updates());
   }
