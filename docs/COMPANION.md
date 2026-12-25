@@ -39,3 +39,21 @@ export default async function (THREE) {
   };
 }
 ```
+
+
+## Its own rooms
+
+Tap your model and you are with it: a bath, a kitchen, a place to hang out, a garden and a bed, side by side. Swipe between them.
+
+- Tap it, or stroke it with the pointer held down.
+- Feed it, soap and shower it, catch falling stars with it, dance, dress it up, take its picture.
+- Press the microphone and talk. When you stop, it says your words back in the voice you chose. What it hears is played once and thrown away; it is not saved and it does not leave your computer.
+
+Any `.glb` works. A module of your own can do more if its object also has these, all optional:
+
+| | |
+|---|---|
+| `moods`, `mood(name)` | names of feelings, and showing one |
+| `acts`, `do(name)` | names of movements, and doing one |
+| `mouth(v)` | opens the mouth, 0 to 1; `null` lets go |
+| `fit` | where a hat, glasses and a scarf go: `{ o, k, crown, eye, neck, lift(h) }` |

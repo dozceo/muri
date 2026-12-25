@@ -5,10 +5,12 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { MODES, MODE_INFO, store, loadAll, blocksFor, saveBlock, saveMode, loadModes, bpById, counts, lsGet, lsSet, isConfigured, getCustom, getPerf, power, APP, PHONE, addLocalItem, openTarget, getShelf, cfg, fromSync } from './data.js';
+import { saveFile, MODES, MODE_INFO, store, loadAll, blocksFor, saveBlock, saveMode, loadModes, bpById, counts, lsGet, lsSet, isConfigured, getCustom, getPerf, power, APP, PHONE, addLocalItem, openTarget, getShelf, cfg, fromSync } from './data.js';
 import { blockCanvas, drawBlock, keyCanvas, labelCanvas, sheetCanvas, tagCanvas, stateColor, cornerMural, wordsMural, quoteFrame, ready as canvasReady } from './canvases.js';
 import { initPanels, wirePanels, openInbox, renderInbox, openBlock, openBlueprint, pickSlot, closeAll, deckBar, loadDeck } from './panels.js';
 import { isDark, setLook as setTheme, onDark } from './dark.js';
+import { createGlide, notched } from './glide.js';
+import { initApps } from './apps.js';
 import { initSettings, openSettings, closeSettings, openPalette, closePalette } from './settings.js';
 import { initDesktop, openDesktop, closeDesktop, toggleDesktop, desktopFiles, isOpen as desktopOpen } from './desktop.js';
 import * as kv from './kv.js';
@@ -51,6 +53,7 @@ import { createLibrary } from './library.js';
 import { createReader } from './reader.js';
 import { clapper } from './clapper.js';
 import { createPet } from './pet.js';
+import { createDen } from './den.js';
 import { warm } from './pieces.js';
 import { workBrief } from './brief.js';
 import * as DAY from './day.js';
@@ -317,7 +320,7 @@ const gazeAt = (x, y) => { const r = aim(x, y).ray; pet.gaze(r.origin.clone().ad
 function petMoved(now) { const k = pet.frame(now, sc === 'room' && (view === 'room' || !!COMES[view]) && !document.hidden && !SHOT, power.battery); if (k > 1 && !power.battery) renderer.shadowMap.needsUpdate = true; return k; }
 let sayT = 0; const sayEl = $('#say'); function hush() { sayEl.classList.remove('on'); clearTimeout(sayT); }
 function speak(w) { if (!w) return; sayEl.innerHTML = escH(w.t) + (w.s ? `<small>${escH(w.s)}</small>` : ''); sayEl.onclick = () => { hush(); if (w.act) act(w.act); }; sayEl.classList.add('on'); placeSay(); clearTimeout(sayT); sayT = setTimeout(hush, 6500); }
-function placeSay() { if (!sayEl.classList.contains('on')) return; const p = project(pet.over()), r = sayEl.offsetWidth / 2; sayEl.style.transform = `translate(${Math.max(8, Math.min(innerWidth - r * 2 - 8, p.x - r))}px, ${Math.max(8, p.y - sayEl.offsetHeight - 6)}px)`; }
+function placeSay() { if (!sayEl.classList.contains('on')) return; const p = project(sc === 'den' ? den.over() : pet.over()), r = sayEl.offsetWidth / 2; sayEl.style.transform = `translate(${Math.max(8, Math.min(innerWidth - r * 2 - 8, p.x - r))}px, ${Math.max(8, p.y - sayEl.offsetHeight - 6)}px)`; }
 function updateClock() { day.paint(todayList()); pet.check(); }
 // ---- the sales ledger (ledger.js), pencils, mug
 const ledger = createLedger({ bench, M, BX, BZ, Y, action, animate: (...a) => animate(...a), kick: () => kick(), shadows: () => shadowsDirty(), reduced: () => reduced(), hooks: { clear: (on) => clear('ledger', on), changed: () => started && bar2() } });
@@ -524,14 +527,14 @@ const hideForAO = gtao.overrideVisibility.bind(gtao); gtao.overrideVisibility = 
 if (!LINES) composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.17, 0.6, 1.0);
 if (!LINES) { composer.addPass(bloom); composer.addPass(new OutputPass()); }
-gtao.enabled = perf.ao && sc !== 'library'; bloom.enabled = perf.bloom;
+gtao.enabled = perf.ao && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom;
 if (batt) batt.addEventListener('chargingchange', () => { power.battery = !batt.charging; if (perf.preset === 'auto') applyPerf(); });
 function applyPerf() {
   perf = getPerf();
   renderer.setPixelRatio(pixelRatio()); composer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = perf.msaa; t.dispose(); }
   if (sun.shadow.mapSize.x !== perf.shadow) { sun.shadow.mapSize.set(perf.shadow, perf.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  gtao.enabled = perf.ao && sc !== 'library'; bloom.enabled = perf.bloom; renderer.shadowMap.needsUpdate = true; kick();
+  gtao.enabled = perf.ao && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom; renderer.shadowMap.needsUpdate = true; kick();
 }
 
 /* ---------------- light that follows the clock ---------------- */
@@ -558,9 +561,10 @@ const library = createLibrary({ env: scene.environment, wood: M.walnut, phone: P
 const reader = createReader({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), changed: (f) => roomsChanged(f), closed: () => { document.body.classList.remove('reading'); library.closeBook(); bar2(); } });
 // the film desk opens on top of the room (filmdesk.js). Its parts are only fetched when you first use it
 let desk = null, desking = false; async function makeFilm(id) { if (desking) return; desking = true; try { if (view === 'shelf' && !reduced()) animate(420, (k) => slate.open(k < 0.55 ? 0.55 + k * 0.8 : Math.max(0, 1 - (k - 0.55) * 4))); if (!desk) { const m = await import('./filmdesk.js'); desk = m.createDesk({ toast: (a, b) => toast(a, b), paper: (h, ok, w) => paper(h, ok, w), reduced: () => reduced(), closed: () => { document.body.classList.remove('filming'); slate.open(0.55); kick(); } }); } closeAll(); await desk.open(id); document.body.classList.add('filming'); } catch (e) { console.warn('film desk', e); toast('The film desk didn’t open', e.message); } desking = false; }
-function cam() { return sc === 'house' ? house.camera : sc === 'library' ? library.camera : camera; }
+const den = createDen({ env: scene.environment, renderer, canvas, kick: () => kick(), shadows: () => { renderer.shadowMap.needsUpdate = true; }, reduced: () => reduced(), wood: M.floor, hooks: { speak: (w) => speak(w), greet: () => petSays(), toast: (a, b) => toast(a, b), go: (s) => denGo(s), dark: () => isDark(), battery: () => power.battery, photo: async () => { sayEl.classList.remove('on'); renderNow(); const u = await new Promise((r) => canvas.toBlob(r, 'image/png')); if (!u) return; await saveFile('Picture ' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.png', u, 'image/png'); toast('Picture taken', APP ? 'It’s in Downloads.' : ''); } } });
+function cam() { return sc === 'house' ? house.camera : sc === 'library' ? library.camera : sc === 'den' ? den.camera : camera; }
 let houseUp = false; function buildHouse() { if (houseUp) return; houseUp = true; if (LINES) house.scene.background = null; house.layout(); house.setDay(dayNow()); house.liftTo('ops', true); setTimeout(() => house.liftTo('studio'), 900); }
-function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : scene; renderPass.camera = gtao.camera = cam(); renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
+function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : n === 'den' ? den.scene : scene; renderPass.camera = gtao.camera = cam(); renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || n === 'den' || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
 
 /* ---------------- camera views: each says how much width it must show, so it also fits an upright phone ---------------- */
 const V = {
@@ -584,22 +588,22 @@ const V = {
   lava: { pos: [-1.98, 1.42, -0.86], at: [SX, 1.29, SZ + 0.6], fov: 34, w: 0.42 },
   kick: { pos: [0.1, 1.35, 3.5], at: [0.1, 1.3, -3], fov: 50, w: 3.4 },
 };
-const ZONES = ['shelf', 'wall', 'bench', 'board']; const PARENT = { library: 'shelf', ledger: 'bench', plan: 'bench', clock: 'bench', today: 'bench', flip: 'bench', card: 'bench', mat: 'bench', letter: 'bench', radio: 'bench', parcel: 'bench', tag: 'wall', lava: 'shelf', kick: 'shelf' }; const PASSING = ['library', 'ledger', 'flip', 'plan', 'kick', 'place', 'card', 'mat', 'letter', 'radio', 'parcel', 'tag']; // places Muri doesn't open on next time
+const ZONES = ['shelf', 'wall', 'bench', 'board']; const PARENT = { library: 'shelf', ledger: 'bench', plan: 'bench', clock: 'bench', today: 'bench', flip: 'bench', card: 'bench', mat: 'bench', letter: 'bench', radio: 'bench', parcel: 'bench', tag: 'wall', lava: 'shelf', kick: 'shelf' }; const PASSING = ['den', 'library', 'ledger', 'flip', 'plan', 'kick', 'place', 'card', 'mat', 'letter', 'radio', 'parcel', 'tag']; // places Muri doesn't open on next time
 function solve(name) {
   if (name === 'flip' && flip.state.home === 'shelf') name = 'flipshelf'; const a = innerWidth / innerHeight, v = name === 'bench' && a < 0.8 ? { ...V.bench, pos: [BX - 0.03, 2.02, -0.12], at: [BX - 0.03, 0.86, -1.62], w: 2.5 } : V[name]; const pos = new THREE.Vector3(...v.pos), at = new THREE.Vector3(...v.at); const dir = pos.clone().sub(at); let dist = dir.length(); dir.normalize(); const need = (d) => (2 * Math.atan(v.w / 2 / d / a) * 180) / Math.PI; let fov = Math.max(v.fov, need(dist)); const cap = Math.max(v.fov, 64);
   if (fov > cap) { dist = v.w / 2 / a / Math.tan((cap * Math.PI) / 360); pos.copy(at).addScaledVector(dir, dist); pos.set(Math.max(-2.9, Math.min(2.9, pos.x)), Math.min(2.6, pos.y), Math.min(5.4, pos.z)); fov = Math.min(88, Math.max(cap, need(pos.distanceTo(at)))); } return { pos, at, fov };
 }
 const houseRect = () => (narrow() ? { x: 0, y: 56, w: innerWidth, h: innerHeight - 56 - 78 } : { x: 0, y: 42, w: innerWidth, h: innerHeight - 42 - 56 });
 const placeRect = () => (narrow() ? { x: 0, y: 54, w: innerWidth, h: sheetOpen() ? innerHeight * 0.36 : innerHeight - 140 } : { x: 0, y: 50, w: innerWidth - (sheetOpen() ? 440 : 0), h: innerHeight - 120 });
-function goal(name) { if (name === 'library') return library.goal(); if (name === 'house') return vec(house.frame(null, houseRect())); if (name === 'place') return vec(house.frame(placeId, placeRect())); return solve(name); }
+function goal(name) { if (name === 'library') return library.goal(); if (name === 'den' || name.startsWith('den/')) return den.goal(name.split('/')[1]); if (name === 'house') return vec(house.frame(null, houseRect())); if (name === 'place') return vec(house.frame(placeId, placeRect())); return solve(name); }
 const vec = (f) => ({ pos: new THREE.Vector3(...f.pos), at: new THREE.Vector3(...f.at), fov: f.fov });
 
-const known = (n) => n === 'house' || n === 'library' || !!V[n]; let placeId = null; const hashName = location.hash.slice(1);
+const known = (n) => n === 'house' || n === 'library' || n === 'den' || !!V[n]; let placeId = null; const hashName = location.hash.slice(1);
 let view = known(hashName) && !PASSING.includes(hashName) ? hashName : V[lsGet('view', '')] ? lsGet('view') : 'room';
 const cur = { pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 50 };
-let tween = null, started = false; const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-function snap(g) { cur.pos.copy(g.pos); cur.at.copy(g.at); cur.fov = g.fov; tween = null; kick(); }
+let tween = null, started = false, glide = null; const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease = (t) => (1 - (1 + 8.4 * t) * Math.exp(-8.4 * t)) / 0.99789; // a spring without a bounce: it answers at once and lands softly
+function snap(g) { glide?.cancel(); cur.pos.copy(g.pos); cur.at.copy(g.at); cur.fov = g.fov; tween = null; kick(); }
 function fly(g, dur, done) { tween = { t0: performance.now(), dur: reduced() ? 1 : dur, fromP: cur.pos.clone(), fromA: cur.at.clone(), fromF: cur.fov, toP: g.pos, toA: g.at, toF: g.fov, done }; kick(); }
 const fadeEl = $('#fade'); let fadeT = 0;
 function crossfade(swap) { // freeze the last frame over the page, change scenes underneath, let it dissolve
@@ -611,12 +615,14 @@ function goTo(name, o = {}) {
   if (from === 'kick' && name !== 'kick') game.stop(); if (from === 'plan' && name !== 'plan' && plan.state.open) plan.close(true); if (from === 'letter' && name !== 'letter') letters.close(); if (!toHouse && sheetOpen() && name !== 'shelf') closeSheet(true); if (name === 'house' && sheetOpen()) closeSheet(true);
   if (toHouse) buildHouse(); view = name; if (!toHouse) house.liftTo('studio'); if (!PASSING.includes(name)) lsSet('view', name); hoverZone = null; tip.style.opacity = 0; hush();
   try { history.replaceState(null, '', '#' + (name === 'place' ? 'house' : name)); } catch (e) { /* sandboxed */ }
-  updateHud(); const quick = o.jump; pet.follow(toHouse || name === 'library' ? '' : name, toHouse || name === 'library' ? '' : comes(name));
+  updateHud(); const quick = o.jump; if (name !== 'den') pet.follow(toHouse || name === 'library' ? '' : name, toHouse || name === 'library' ? '' : comes(name));
+  if (name === 'den') { if (sc === 'house') setScene('room'); const w = pet.lend(); if (!w) return; const land = () => { den.enter(w, o.spot); setScene('den'); const g = den.goal(); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.05, 0.9)), at: g.at, fov: g.fov }); fly(g, 900); }; return quick ? (den.enter(w, o.spot), setScene('den'), snap(goal(name))) : crossfade(land); }
+  if (from === 'den' && sc === 'den') { den.leave(); const back = () => { pet.back(); setScene('room'); snap(goal(toHouse || name === 'library' ? 'room' : name)); if (toHouse || name === 'library') goTo(name, { force: true }); }; return quick ? back() : crossfade(back); }
   if (name === 'library') { if (sc === 'house') { setScene('room'); snap(goal('shelf')); } renderNow(); library.enter(canvas, o.book); const land = () => { setScene('library'); const g = library.goal(); snap({ pos: g.pos.clone().add(new THREE.Vector3(0, 0.03, 0.2)), at: g.at, fov: g.fov }); fly(g, 800); }; return quick ? (setScene('library'), snap(goal(name))) : crossfade(land); }
   if (from === 'library' && sc === 'library') { library.leave(); const back = () => { setScene('room'); snap(goal(toHouse ? 'room' : name)); if (toHouse) goTo(name, { force: true }); }; return quick ? back() : crossfade(back); }
   if (toHouse && sc !== 'house') { const land = () => { setScene('house'); snap(vec(house.frame('_studio', fullRect()))); fly(goal(name), name === 'place' ? 1200 : 1350); }; if (quick) { setScene('house'); return snap(goal(name)); } return crossfade(land); }
   if (!toHouse && sc === 'house') { const enter = () => crossfade(() => { setScene('room'); const g = goal(view === 'house' || view === 'place' ? 'room' : view); const r = solve('room'); snap({ pos: r.pos.clone().add(new THREE.Vector3(0, 0.04, 0.95)), at: r.at.clone(), fov: r.fov }); fly(g, 1250); }); if (quick) { setScene('room'); return snap(goal(name)); } return fly(vec(house.frame('_studio', fullRect())), 760, enter); }
-  if (quick) return snap(goal(name)); fly(goal(name), toHouse ? 950 : PARENT[name] === from || PARENT[from] === name ? 1050 : 1350);
+  if (o.glide) return; glide.cancel(); if (quick) return snap(goal(name)); fly(goal(name), toHouse ? 950 : PARENT[name] === from || PARENT[from] === name ? 820 : 1000);
 }
 const fullRect = () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight });
 window.goTo = goTo;
@@ -767,7 +773,7 @@ function saveThought(text) { // say it once: it finds the project, the day and w
 const work = createWork({ toast: (t, s, x) => toast(t, s, x), changed: (fl, light) => roomsChanged(fl, light), say: (t) => saveThought(t), visit: (id) => visit(id), mat: (id) => rollOut(id), newProject: () => newRoom() });
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), work: () => work.open(x), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
+  ({ dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), pet: () => (pet.here() || view === 'den' ? denGo(x || 'home') : openSettings('look')), work: () => work.open(x), apps: () => apps.open(), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
     'new-from': () => { const id = P.newId('r'), name = String(x).split(/[\\/]/).filter(Boolean).pop(); lsSet('newDirs', lsGet('newDirs', []).filter((f) => f !== x)); P.saveRoom({ id, floor: 'build', name: name.slice(0, 40), state: 'on', next: '', left: '', trail: [], links: [], bp: '', dir: x, kit: ['folder'], order: Date.now() }); roomsChanged('build', true); toast(name, 'It’s on the shelf', { label: 'Open it', fn: () => visit(id) }); }, go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 /* ---------- today's three, and what each of the four boxes holds ---------- */
@@ -799,13 +805,16 @@ initPickup({ toast: appHooks.toast, mat: (id) => rollOut(id), go: (v) => goTo(v)
 initPanels({ ...appHooks, mode: () => mode });
 initSettings({ ...appHooks, act, mode: (m) => { if (MODES.includes(m)) switchMode(m); }, desktopFiles: () => desktopFiles() });
 initDesktop({ ...appHooks, mode: () => mode });
+const apps = initApps({ toast: (a, b) => toast(a, b) });
 initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, book: (id) => openBookById(id), film: (id) => makeFilm(id), deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, look: (id) => lookThrough(id), thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
   toBench: async (b) => { await saveBlock(b); closeSheet(true); if (mode !== b.mode) switchMode(b.mode); paintBlocks(); updateClock(); goTo('bench'); toast('On the bench', b.title); }, closed: (c) => { pullCase(null); round = null; if (view === 'place') { if (c.type === 'room') goTo('house'); } } });
 wirePanels(deckFrame);
 let appCfg = {};
 function pullCase(id) { caseObjs.forEach((o) => { const h = o.userData.home; const on = o.userData.thing === id; const x0 = o.position.x, x1 = h.x + (on ? 0.13 : 0), r0 = o.rotation.y, r1 = on ? 0.35 : 0; if (Math.abs(x0 - x1) > 0.001) animate(reduced() ? 1 : 380, (k) => { const e = backOut(k); o.position.x = x0 + (x1 - x0) * e; o.rotation.y = r0 + (r1 - r0) * e; }); }); }
-const BACKTO = { library: 'Shelf', ledger: 'Bench', house: 'Room', room: '', place: 'House', plan: 'Bench', clock: 'Bench', today: 'Bench', flip: 'Back', card: 'Bench', mat: 'Bench', letter: 'Bench', radio: 'Bench', parcel: 'Bench', tag: 'Wall', lava: 'Shelf', kick: 'Shelf' };
+const BACKTO = { den: 'Room', library: 'Shelf', ledger: 'Bench', house: 'Room', room: '', place: 'House', plan: 'Bench', clock: 'Bench', today: 'Bench', flip: 'Back', card: 'Bench', mat: 'Bench', letter: 'Bench', radio: 'Bench', parcel: 'Bench', tag: 'Wall', lava: 'Shelf', kick: 'Shelf' };
+const denGo = (spot) => { if (!spot) return; if (view !== 'den') return goTo('den', { spot }); if (spot === den.state.spot) return; den.arrive(spot); fly(den.goal(), 780); };
 function updateHud() {
+  document.body.classList.toggle('atroom', view === 'room');
   const b = $('#back'), to = BACKTO[view] ?? 'Room'; b.style.display = to ? 'flex' : 'none'; b.querySelector('span').textContent = to; document.body.dataset.view = view; document.body.classList.toggle('narrow', narrow());
   $('#modechip').textContent = MODE_INFO[mode].label; $('#modechip').style.background = MODE_INFO[mode].color;
   if (view !== 'bench' && sc !== 'house') closeAll(); renderMusic(); renderTimer(); bar2(); if (started) clockTick(); scoreEl.classList.toggle('on', view === 'kick'); lamp.visible = view !== 'wall' && view !== 'kick';
@@ -835,7 +844,7 @@ dbar.addEventListener('click', async (e) => {
   if (a === 'install' || a === 'goback') { if (b.dataset.sure !== '1' && a === 'goback') { b.dataset.sure = '1'; b.textContent = 'Tap again to go back'; return; } b.textContent = a === 'install' ? 'Opening…' : 'Going back…'; b.disabled = true; const x = a === 'install' ? await APP.install() : await APP.goBack(); if (!x.ok) { toast('Not changed', x.error); bar2(); } else toast('Muri starts again now', a === 'install' ? 'Your room and notes stay as they are.' : ''); }
 });
 $('#back').addEventListener('click', goBack);
-document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('click', () => { const v = b.dataset.v; if (v === 'desktop') return toggleDesktop(); if (v === 'left') return leftOff(); if (v === 'work') return work.open(); if (v === 'note') return openPalette('note'); if (v === 'house' && view === 'place') return closeSheet(); goTo(v); }));
+document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('click', () => { const v = b.dataset.v; if (v === 'desktop') return toggleDesktop(); if (v === 'apps') return apps.toggle(); if (v === 'left') return leftOff(); if (v === 'work') return work.open(); if (v === 'note') return openPalette('note'); if (v === 'house' && view === 'place') return closeSheet(); goTo(v); }));
 $('#gear').addEventListener('click', () => openSettings());
 $('#search').addEventListener('click', () => openPalette());
 addEventListener('keydown', (e) => {
@@ -848,7 +857,7 @@ addEventListener('keydown', (e) => {
   if (e.key === ',' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return openSettings(); } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { if (pickupOpen()) closePickup(); else if (document.querySelector('.panel.on')) closeAll(); else if (desktopOpen()) closeDesktop(); else if (view === 'plan' && plan.state.full) plan.full(false); else if (sheetOpen()) closeSheet(); else if (wboard.state.full && !narrow()) wboard.setFull(false); else if (view === 'wall' && wall.selected()) wall.act('w-done'); else if (view !== 'room') goBack(); return; }
   if (view === 'wall' && wall.selected()) { const k = { Delete: 'w-down', Backspace: 'w-down', '+': 'w-big', '=': 'w-big', '-': 'w-small', Enter: 'w-done' }[e.key]; if (k) { e.preventDefault(); return wall.act(k); } }
-  const c = e.key.toLowerCase(); if (c === 'd' && APP) return toggleDesktop(); if (c === 'l') return leftOff(); if (c === 'a') { e.preventDefault(); return work.open(); } if (c === 'n') { e.preventDefault(); return openPalette('note'); } if (c === 'm') return MU.toggle();
+  const c = e.key.toLowerCase(); if (c === 'd' && APP) return toggleDesktop(); if (c === 'w' && APP) { e.preventDefault(); return apps.open(); } if (c === 'l') return leftOff(); if (c === 'a') { e.preventDefault(); return work.open(); } if (c === 'n') { e.preventDefault(); return openPalette('note'); } if (c === 'm') return MU.toggle();
   if (view === 'kick' && e.key === ' ') { e.preventDefault(); return; }
   if (view === 'library' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return bookAct('read'); }
   if (view === 'flip' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return launch(flip.current().to); }
@@ -867,7 +876,7 @@ function findAction(o) { while (o) { if (o.userData.action) return o; o = o.pare
 const boxTip = () => { const n = wins.list().length; return n ? n + (n === 1 ? ' open window' : ' open windows') + ' · W' : 'No open windows'; }; const tip = $('#tip'); const showTip = (t, e) => { if (!t || PHONE || view === 'clock') { tip.style.opacity = 0; return; } tip.textContent = t; tip.style.transform = `translate(${Math.min(e.clientX + 14, innerWidth - 230)}px, ${e.clientY + 18}px)`; tip.style.opacity = 1; };
 const cellTip = (c) => (c.r.special === 'new' ? 'New room on ' + P.floorOf(c.floor).name : c.r.special === 'more' ? 'More rooms' : c.id === '_studio' ? 'Room · your desktop' : c.id === '_mail' ? 'Mail' : c.r.name + ' · ' + P.STATES[c.r.state]); let hoverCell = null;
 canvas.addEventListener('pointermove', (e) => {
-  mouse.x = e.clientX / innerWidth - 0.5; mouse.y = e.clientY / innerHeight - 0.5; if (tween) return;
+  mouse.x = e.clientX / innerWidth - 0.5; mouse.y = e.clientY / innerHeight - 0.5; if (sc === 'den') { canvas.style.cursor = den.move(aim(e.clientX, e.clientY).ray, e) ? 'pointer' : 'default'; return; } if (tween) return;
   if (sc === 'house') { const c = house.pick(aim(e.clientX, e.clientY).ray); canvas.style.cursor = c ? 'pointer' : 'default'; if (c !== hoverCell && !PHONE) { [hoverCell, c].forEach((x) => { if (x) x.want = x.r.state === 'on' ? 1 : x.r.state === 'needs_you' ? 0.8 : x === c && !['new', 'more'].includes(x.r.special) ? 0.55 : 0; }); hoverCell = c; } showTip(c && view === 'house' ? cellTip(c) : '', e); return kick(); }
   gazeAt(e.clientX, e.clientY);
   if (view === 'room') {
@@ -900,15 +909,15 @@ let knobbing = false; function turnKnob(e) { radio.panel.getWorldDirection(dialN
 canvas.addEventListener('pointermove', (e) => { if (knobbing) turnKnob(e); });
 const letGo = () => { knobbing = false; }; canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercancel', letGo);
 canvas.addEventListener('click', (e) => { tip.style.opacity = 0;
-  if (tween || moved || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
-  if (view === 'room' && pet.here() && pick(e.clientX, e.clientY, [pet.group])) return speak(pet.tap()); if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
+  if (sc === 'den') return; if (tween || moved || ate()) return; if (sc === 'house') return tapHouse(house.pick(aim(e.clientX, e.clientY).ray));
+  if (view === 'room' && pet.here() && pick(e.clientX, e.clientY, [pet.group])) return goTo('den'); if (view === 'room' && pick(e.clientX, e.clientY, [wins.root])) return wins.open();
   if (view === 'room') { const o = parcel.object(); if (o && pick(e.clientX, e.clientY, [o])) return goTo('parcel'); const h = pickZone(e.clientX, e.clientY); if (!h) return pickupOpen() ? closePickup() : undefined; if (h.object === ball) return goTo('kick'); return goTo(h.object.userData.zone); }
   if (view === 'library') { if (flipped) { flipped = false; return; } let q = pick(e.clientX, e.clientY, library.cards())?.object; while (q && !q.userData.book) q = q.parent; const i = library.cards().indexOf(q); if (i < 0) return; return i === library.state.at ? bookAct('read') : library.to(i); }
   if (view === 'flip') { if (flipped) { flipped = false; return; } const q = pick(e.clientX, e.clientY, flip.cards()), i = q?.object.userData.flip; if (i === undefined) return; return i === flip.state.at ? launch(flip.current().to) : flip.to(i); }
   if (view === 'kick') return; if (view === 'wall' && wall.ate()) return; const h = pick(e.clientX, e.clientY, actions); const a = h && findAction(h.object);
   if (!a) { if (sheetOpen()) closeSheet(); return; } const u = a.userData; if (a === wins.root) return wins.open();
   if (u.modeKey) return u.modeKey === mode ? editBox(mode) : switchMode(u.modeKey); if (u.block) { liftBlock(a); return openBlock(u.blockData, { x: e.clientX, y: e.clientY }); } if (a === tray) return letters.read(letters.kindAt(h.point)); if (u.matTap) return u.matTap(u.local ? a.worldToLocal(h.point.clone()) : null); if (a === mats.roll) return rollUp(); if (a === mats.slab) return view === 'mat' ? openRoom(mats.state.id) : goTo('mat'); if (u.drawer !== undefined) { const id = mats.ids()[u.drawer]; return !id ? newRoom() : id === mats.state.id ? rollUp() : rollOut(id); }
-  if (a === pet.group) return speak(pet.tap()); if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
+  if (a === pet.group) return goTo('den'); if (u.closing) return closing.tap(); if (u.parcel) return goTo('parcel'); if (u.tag) return goTo('tag'); if (a === radio.group) return view === 'radio' ? undefined : goTo('radio'); if (u.focusCard) return; if (a === focus.lamp) { if (clock.running()) return clock.stop(); return clock.set(50, 'Focus'); } if (u.blueprint) return unrollPlan(u.blueprint.id); if (u.ball) return goTo('kick'); if (u.music) { goTo('lava'); if (!MU.music.on && view === 'lava') MU.toggle(); return; }
   if (u.film) return makeFilm(); if (u.library) return goTo('library'); if (u.thing) { if (u.thing === '+') return openThing(P.newId('t')); pullCase(u.thing); return openThing(u.thing); }
   if (u.level) return start.pick(u.level); if (a === stand && level() === 1) return oneThing();
   if (a === ledger.root) { if (view !== 'ledger') return goTo('ledger'); const w = ledger.tap(h.point); return w ? ledgerAct(w) : undefined; }
@@ -950,21 +959,23 @@ canvas.addEventListener('contextmenu', (e) => { if (!APP) return; e.preventDefau
 // Left to right as you face the back wall. A touchpad swipe, a mouse wheel, a touchscreen drag and the arrow keys all work.
 const G = { x: 0, y: 0, last: 0, lock: 0 }; const G_TH = 100;
 const UP = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(), rightV = new THREE.Vector3();
-const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbox.on, #blueprint.on, #aideck.on, #slot.on, #gallery.on, #writer.on, #work.on');
-function gesture(dx, dy, pinch) {
-  const now = performance.now();
-  if (now < G.lock) { G.lock = Math.max(G.lock, now + 220); return; } // let one swipe's momentum die out: one swipe, one jump
-  if (modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || reader.isOpen() || desk?.isOpen() || view === 'kick' || (view === 'plan' && plan.state.full)) return;
-  if (pinch) dy *= 5;
-  if (Math.abs(dx) >= Math.abs(dy)) G.x += dx; else G.y += dy;
-  G.last = now;
-  if (Math.abs(G.x) >= G_TH) step(Math.sign(G.x));
-  else if (Math.abs(G.y) >= G_TH) zoomStep(G.y < 0 ? 1 : -1);
-  kick();
+const modalOpen = () => document.querySelector('#settings.on, #palette.on, #inbox.on, #blueprint.on, #aideck.on, #slot.on, #gallery.on, #writer.on, #work.on, #apps.on');
+const denUp = () => { if (sc === 'den') den.up(); }; canvas.addEventListener('pointerup', denUp); canvas.addEventListener('pointercancel', denUp);
+const gliding = (v) => sc === 'room' && !['flip', 'ledger', 'plan', 'kick'].includes(v); // these turn pages or have their own hands
+const nextTo = (v, axis, dir) => { if (v.startsWith('den/')) { const n = axis === 'x' && den.next(v.slice(4), dir); return n ? 'den/' + n : null; } if (axis === 'x') return v === 'room' ? (dir > 0 ? 'board' : 'shelf') : ZONES[ZONES.indexOf(PARENT[v] || v) + dir] || null; if (dir < 0) return v === 'room' ? hoverZone || 'bench' : null; return v === 'room' ? null : PARENT[v] || 'room'; };
+glide = createGlide({ cur, pose: (v) => goal(v), next: nextTo, commit: (v) => (v.startsWith('den/') ? den.arrive(v.slice(4)) : goTo(v, { glide: 1 })), kick, reduced, speed: () => lsGet('scrollSpeed', 1) });
+const handsFull = () => modalOpen() || dialing || knobbing || wall.dragging() || wins.isOpen() || isPeeking() || reader.isOpen() || desk?.isOpen() || view === 'kick' || (view === 'plan' && plan.state.full) || (view === 'den' && den.busy());
+function gesture(dx, dy, pinch, click) {
+  const now = performance.now(); if (handsFull()) return;
+  if (view === 'den' && !click && !pinch && (glide.state.on || Math.abs(dx) > Math.abs(dy))) { tween = null; return glide.wheel(dx, 0, 'den/' + den.state.spot); }
+  if (gliding(view) && !click) { tween = null; if (pinch) return glide.wheel(0, dy * 6, view); return glide.wheel(dx, dy, view); }
+  if (now < G.lock) { G.lock = Math.max(G.lock, now + (view === 'library' ? 0 : 130)); return; } // pages and floors: one swipe, one step
+  if (pinch) dy *= 5; if (Math.abs(dx) >= Math.abs(dy)) G.x += dx; else G.y += dy; G.last = now;
+  const th = click ? 40 : G_TH; if (Math.abs(G.x) >= th) step(Math.sign(G.x)); else if (Math.abs(G.y) >= th) zoomStep(G.y < 0 ? 1 : -1); kick();
 }
 function neighbour(dx, dy) { const c = house.cell(placeId); if (!c) return; const ok = (x) => !['new', 'more'].includes(x.r.special); if (dx) { const row = house.cells.filter((x) => x.floor === c.floor && ok(x)); const n = row[row.indexOf(c) + dx]; if (n && P.room(n.id) && !P.room(n.id).special) return visit(n.id, { house: 1 }); return; } const fl = P.FLOORS.map((f) => f.id); let i = fl.indexOf(c.floor) + dy; while (fl[i]) { const row = house.cells.filter((x) => x.floor === fl[i] && P.room(x.id) && !P.room(x.id).special); if (row.length) return visit(row.sort((a, b) => Math.abs(a.x0 - c.x0) - Math.abs(b.x0 - c.x0))[0].id, { house: 1 }); i += dy; } }
 function step(dir) {
-  if (['flip', 'ledger', 'library'].includes(view)) { ({ flip, ledger, library })[view].step(dir); G.lock = performance.now() + (view === 'library' ? 140 : 420); return; }
+  if (view === 'den') { denGo(den.next(den.state.spot, dir)); G.lock = performance.now() + 260; G.x = 0; return; } if (['flip', 'ledger', 'library'].includes(view)) { ({ flip, ledger, library })[view].step(dir); G.lock = performance.now() + (view === 'library' ? 60 : 260); G.x = 0; return; }
   let to = null; if (view === 'place') { neighbour(dir, 0); to = 1; } else if (view !== 'house') { to = view === 'room' ? (dir > 0 ? 'board' : 'shelf') : ZONES[ZONES.indexOf(PARENT[view] || view) + dir]; if (to) goTo(to); }
   G.lock = performance.now() + (to ? 450 : 300);
 }
@@ -972,18 +983,20 @@ function zoomStep(dir) {
   let to = null; if (dir > 0) { if (view === 'house') { if (hoverCell && !PHONE) { tapHouse(hoverCell); to = 1; } else to = 'room'; } else if (view === 'room') to = hoverZone || 'bench'; } else if (view === 'place') { closeSheet(); to = 1; } else if (view !== 'house') { if (view === 'plan') { plan.close(); to = 1; } else if (view === 'flip') to = flip.state.home; else if (view !== 'room') to = PARENT[view] || 'room'; }
   if (typeof to === 'string') goTo(to); G.lock = performance.now() + (to ? 500 : 300);
 }
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (view === 'radio') { radio.change(radio.state.v - Math.sign(e.deltaY) * 0.02); return bar2(); } const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; gesture(e.deltaX * k, e.deltaY * k, e.ctrlKey); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (view === 'radio') { radio.change(radio.state.v - Math.sign(e.deltaY) * 0.02); return bar2(); } const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; gesture(e.deltaX * k, e.deltaY * k, e.ctrlKey, !e.ctrlKey && notched(e)); }, { passive: false });
 addEventListener('message', (e) => { const d = e.data; if (e.source !== deckFrame.contentWindow || !d) return; if (d.room === 'snap' && typeof d.url === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(d.url)) return takeSlide(d.url, Array.isArray(d.pos) ? d.pos.map(Number) : null); if (d.room === 'ready') { if (slide.pos) deckFrame.contentWindow.postMessage({ room: 'go', pos: slide.pos }, '*'); return; } if (d.room !== 'wheel') return; const k = d.mode === 1 ? 33 : 1; gesture(Number(d.dx) * k || 0, Number(d.dy) * k || 0, !!d.pinch); });
 const touch = new Map(); let tPrev = null, tDist = 0, moved = false, downAt = null;
 const centroid = () => { let x = 0, y = 0; touch.forEach((p) => { x += p.x; y += p.y; }); return touch.size ? { x: x / touch.size, y: y / touch.size } : null; }; const spread = () => { const [a, b] = [...touch.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
-canvas.addEventListener('pointerdown', (e) => { moved = false; downAt = { x: e.clientX, y: e.clientY }; if (e.pointerType !== 'touch') return; touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); tPrev = centroid(); tDist = spread(); });
+canvas.addEventListener('pointerdown', (e) => { if (sc === 'den' && !e.button) den.down(aim(e.clientX, e.clientY).ray, e); moved = false; downAt = { x: e.clientX, y: e.clientY }; if (e.pointerType !== 'touch') return; touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); tPrev = centroid(); tDist = spread(); });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch' || !touch.has(e.pointerId)) return; if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 12) moved = true; if (view === 'kick') return;
-  touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); const c = centroid(); if (dialing || wall.dragging() || view === 'flip' || view === 'library') { tPrev = c; return; }
-  if (touch.size === 2) { const d = spread(); if (tDist) gesture(0, (tDist - d) * 1.3, false); tDist = d; } else if (tPrev) gesture(-(c.x - tPrev.x) * 1.8, (view === 'house' ? -1 : 1) * -(c.y - tPrev.y) * 1.3, false);
+  touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); const c = centroid(); if (sc === 'den') { if (!den.state.down && tPrev && moved && !den.busy()) { tween = null; glide.move(-(c.x - tPrev.x) / (innerWidth * 0.82), 'x', 'den/' + den.state.spot); } tPrev = c; return; } if (dialing || wall.dragging() || view === 'flip' || view === 'library') { tPrev = c; return; }
+  if (touch.size === 2) { const d = spread(); if (tDist) { if (gliding(view) && !handsFull()) { tween = null; glide.move((tDist - d) / 260, 'y', view); } else gesture(0, (tDist - d) * 1.3, false); } tDist = d; }
+  else if (tPrev && moved && gliding(view) && !handsFull()) { const dx = -(c.x - tPrev.x), dy = -(c.y - tPrev.y), ax = glide.state.on && glide.state.goal === null ? glide.state.axis : Math.abs(e.clientX - downAt.x) >= Math.abs(e.clientY - downAt.y) ? 'x' : 'y'; tween = null; glide.move(ax === 'x' ? dx / (innerWidth * 0.82) : dy / (innerHeight * 0.5), ax, view); }
+  else if (tPrev && !gliding(view)) gesture(-(c.x - tPrev.x) * 1.8, (view === 'house' ? -1 : 1) * -(c.y - tPrev.y) * 1.3, false);
   tPrev = c;
 });
-const touchEnd = (e) => { touch.delete(e.pointerId); tPrev = centroid(); tDist = spread(); }; canvas.addEventListener('pointerup', touchEnd); canvas.addEventListener('pointercancel', touchEnd);
+const touchEnd = (e) => { if (touch.delete(e.pointerId) && !touch.size) glide.release(); tPrev = centroid(); tDist = spread(); }; canvas.addEventListener('pointerup', touchEnd); canvas.addEventListener('pointercancel', touchEnd);
 
 /* ---------------- loop (renders only when something changes) ---------------- */
 // While the camera or the blocks move, the costly passes (contact shadows, glow) pause; one full frame is drawn when it settles.
@@ -998,7 +1011,8 @@ function aimCamera() {
   c.lookAt(look); if (c.fov !== cur.fov) { c.fov = cur.fov; c.updateProjectionMatrix(); }
   if (sc === 'room' && (shift.x || shift.y || camera.view?.enabled)) { if (shift.x || shift.y) camera.setViewOffset(innerWidth, innerHeight, shift.x, shift.y, innerWidth, innerHeight); else camera.clearViewOffset(); }
 }
-function renderNow() { gtao.enabled = perf.ao && sc !== 'library'; bloom.enabled = perf.bloom; aimCamera(); composer.render(); }
+let slowMs = 8, wasRaw = 0;
+function renderNow() { gtao.enabled = perf.ao && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom; aimCamera(); composer.render(); }
 function frame(now) {
   requestAnimationFrame(frame); if (resting || desk?.isOpen()) { lastT = now; return; } const dt = Math.min(0.06, (now - lastT) / 1000); lastT = now; moving = false;
   if (tween) {
@@ -1006,6 +1020,7 @@ function frame(now) {
     cur.pos.lerpVectors(t.fromP, t.toP, e); cur.at.lerpVectors(t.fromA, t.toA, e); cur.fov = t.fromF + (t.toF - t.fromF) * e;
     dirty = true; moving = true; if (k >= 1) { tween = null; if (t.done) t.done(); else if (view === 'kick' && !game.S.on) game.start(); }
   }
+  if (glide.frame(now, dt)) { dirty = true; moving = true; }
   const pz = ['room', 'house', 'place', 'lava'].includes(view) && !SHOT && !PHONE && custom.parallax; const tx = pz ? mouse.x : 0, ty = pz ? mouse.y : 0;
   const nx = par.x + (tx - par.x) * 0.08, ny = par.y + (ty - par.y) * 0.08;
   if (Math.abs(nx - par.x) + Math.abs(ny - par.y) > 0.0006) { dirty = true; moving = true; par.x = nx; par.y = ny; }
@@ -1018,6 +1033,7 @@ function frame(now) {
   if (sc === 'house') { if (house.update(now)) { dirty = true; if (house.lifting) moving = true; } if (house.shadow) { house.shadow = false; renderer.shadowMap.needsUpdate = true; } }
   else {
     if (Math.abs(amb - ambGoal) > 0.004) { lightRoom(amb + (ambGoal - amb) * 0.07); dirty = true; }
+    if (sc === 'den') { den.frame(now, cur.pos.x); dirty = true; }
     if (petMoved(now)) dirty = true;
     if (game.update(dt)) { dirty = true; moving = true; renderer.shadowMap.needsUpdate = true; }
     // the lamp moves only where you can see it, at half the frame rate unless music is on
@@ -1025,12 +1041,12 @@ function frame(now) {
   }
   if (!moving && wasMoving) { dirty = true; renderer.shadowMap.needsUpdate = true; }
   wasMoving = moving; if (!dirty) return;
-  const lite = moving && perf.runs !== 'beautiful'; gtao.enabled = perf.ao && !lite && sc !== 'library'; bloom.enabled = perf.bloom && !lite;
-  aimCamera(); composer.render(); placeOverlay(!tween); dirty = false; frames++;
+  if (moving && wasRaw) slowMs += (Math.min(80, now - wasRaw) - slowMs) * 0.06; wasRaw = moving ? now : 0; const lite = moving && (perf.runs !== 'beautiful' || slowMs > 15.5); // smooth movement comes before glow gtao.enabled = perf.ao && !lite && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom && !lite;
+  aimCamera(); composer.render(); placeOverlay(!tween && !glide.state.on); dirty = false; frames++;
   if (frames === 1) { document.body.classList.add('ready'); requestAnimationFrame(() => (window.muriIntro ? window.muriIntro.ready() : document.body.classList.add('opened'))); }
 }
 function onResize() {
-  [camera, house.camera, library.camera].forEach((c) => { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); document.body.classList.toggle('narrow', narrow());
+  [camera, house.camera, library.camera, den.camera].forEach((c) => { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); document.body.classList.toggle('narrow', narrow());
   if (started) { if (houseUp) house.layout(); snap(goal(view)); updateHud(); } kick();
 }
 addEventListener('resize', onResize);
@@ -1065,7 +1081,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
 if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
-if (SHOT) window.__house = { film: () => desk, makeFilm, pet, petSays, library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, tween: !!tween, anims: anims.length }) };
+if (SHOT) window.__house = { apps, den, speak, film: () => desk, makeFilm, pet, petSays, library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, cam: [cur.pos.x, cur.pos.y, cur.pos.z], glide: glide.state, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
 const settle = async (ms = 400) => { const t = performance.now(); do await new Promise((r) => setTimeout(r, 80)); while ((tween || anims.length || mats.state.busy || switching) && performance.now() - t < 9000); await new Promise((r) => setTimeout(r, ms)); };
