@@ -4,6 +4,7 @@
 # the normal desktop is back. Reads one command per line from the app:
 #   attach <hwnd> | fit <hwnd> | toggle | show <hwnd> | over <hwnd> | apps | quit   (the desktop)
 #   isdesk <hwnd> | look <hwnd> | front <h> | min <h> | close <h>                    (your open windows)
+#   mem <pid> | nap <0|1> <name> | wake <name> | wakeall | shut <name> | putright <list> | pack <pids>   (memory; see memory.cs)
 #   vol [0..1] | mute <0|1>                                                         (the radio's knob)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
@@ -204,10 +205,13 @@ public static class MuriShot {
 $script:shotOk = $null; function Use-Shot { if ($null -eq $script:shotOk) { try { Add-Type -TypeDefinition $shotCode -ReferencedAssemblies System.Drawing; $script:shotOk = $true } catch { $script:shotOk = $false; $script:shotErr = ($_.Exception.Message -replace '\s+', ' ') } }; if (-not $script:shotOk) { throw ('pictures: ' + $script:shotErr) } }
 $script:winOk = $null; $script:winErr = ''
 function Use-Win { if ($null -eq $script:winOk) { try { Add-Type -TypeDefinition $winCode; $script:winOk = $true } catch { $script:winOk = $false; $script:winErr = ($_.Exception.Message -replace '\s+', ' ') } }; if (-not $script:winOk) { throw ('windows: ' + $script:winErr) } }
+$script:memOk = $null; $script:memErr = ''
+function Use-Mem { if ($null -eq $script:memOk) { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'memory.cs'))) -IgnoreWarnings; $script:memOk = $true } catch { $script:memOk = $false; $script:memErr = ($_.Exception.Message -replace '\s+', ' ') } }; if (-not $script:memOk) { throw ('memory: ' + $script:memErr) } }
+function Text64($s) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)) }
 [Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
 while ($true) {
   $line = [Console]::In.ReadLine()
-  if ($null -eq $line) { break }
+  if ($null -eq $line -or $line.Trim() -eq 'quit') { if ($script:memOk) { [void][MuriMem]::WakeAll() }; break } # Muri closed: whatever was napping wakes up
   $p = $line.Trim().Split(' ')
   $r = 'error unknown'
   try {
@@ -227,7 +231,13 @@ while ($true) {
       'vol' { Use-Win; $r = if ($p.Length -gt 1) { [MuriWin]::SetVolume([float]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)) } else { [MuriWin]::Volume() } }
       'dictate' { Use-Win; $r = [MuriWin]::Dictate() }
       'mute' { Use-Win; $r = [MuriWin]::SetMute($p[1] -eq '1') }
-      'quit' { exit 0 }
+      'mem' { Use-Mem; $r = [MuriMem]::Look([uint32]$p[1]) }
+      'nap' { Use-Mem; $r = [MuriMem]::Nap((Text64 $p[2]), $p[1] -eq '1') }
+      'wake' { Use-Mem; $r = [MuriMem]::Wake((Text64 $p[1])) }
+      'wakeall' { $r = if ($script:memOk) { [MuriMem]::WakeAll() } else { 'ok -' } }
+      'putright' { Use-Mem; $r = [MuriMem]::PutRight($p[1]) }
+      'shut' { Use-Mem; $r = [MuriMem]::Shut((Text64 $p[1])) }
+      'pack' { Use-Mem; $r = [MuriMem]::Pack($p[1]) }
     }
   } catch { $r = 'error ' + $_.Exception.Message }
   [Console]::Out.WriteLine($r); [Console]::Out.Flush()
