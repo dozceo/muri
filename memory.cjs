@@ -15,7 +15,9 @@ const nameOf = (a) => (/^vmmem/i.test(a.key) ? 'Linux inside Windows' : /^(msmpe
 const system = (a) => !a.path || /^[a-z]:\\windows\\/i.test(a.path);
 const mayNap = (a, never = []) => a.wins > 0 && !a.me && !system(a) && !LEAVE.test(a.key) && !GAMES.test(a.path) && !never.includes(a.key);
 
+const PACE = { full: [180, 60, 30], day: WAIT, saver: [120, 60, 30] }; // in the other two modes programs rest sooner
 module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor, tell }) => {
+  const mode = () => cfg.mode || 'day', naps = () => cfg.nap || mode() !== 'day';
   const FILE = path.join(data, 'naps.txt'), before = new Map(), calm = new Map(), packed = new Set(), pics = new Map(); let now = null, level = 0, up = 0, down = 0, busy = false, timer = null, open = false, restAt = 0, restDone = false, told = 0, err = '', stopped = false;
   const never = () => cfg.napNever || [];
   const keep = (r) => { if (!r.startsWith('ok ')) return false; try { const s = r.slice(3); if (s === '-') fs.rmSync(FILE, { force: true }); else fs.writeFileSync(FILE, s); } catch (e) { /* only matters after a crash */ } return true; };
@@ -24,8 +26,8 @@ module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor,
   function weigh(m) { const l = levelOf(m); if (l > level) { down = 0; if (++up >= 2) { level = l; up = 0; } } else if (l < level) { up = 0; if (++down >= 3) { level = l; down = 0; } } else up = down = 0; if (!now) level = l; }
   // which programs to rest now, biggest first; pack = its memory is also moved aside, only when it's needed
   function plan(m) {
-    if (!cfg.nap || !m.hears) return []; const out = [];
-    for (const a of [...m.apps].sort((x, y) => y.mb - x.mb)) { if (!a.nap) packed.delete(a.key); if (!mayNap(a, never()) || a.seen || a.sound) continue; if (a.nap) { if (level > 0 && !packed.has(a.key)) out.push({ key: a.key, pack: true }); } else if (a.idle >= WAIT[level] && (calm.get(a.key) || 0) >= 3) out.push({ key: a.key, pack: level > 0 }); }
+    if (!naps() || !m.hears) return []; const out = [];
+    for (const a of [...m.apps].sort((x, y) => y.mb - x.mb)) { if (!a.nap) packed.delete(a.key); if (!mayNap(a, never()) || a.seen || a.sound) continue; if (a.nap) { if (level > 0 && !packed.has(a.key)) out.push({ key: a.key, pack: true }); } else if (a.idle >= PACE[mode()][level] && (calm.get(a.key) || 0) >= 3) out.push({ key: a.key, pack: level > 0 }); }
     return out.slice(0, level ? 3 : 1);
   }
   async function rest(key, pack) { const r = await ask(`nap ${pack ? 1 : 0} ${b64(key)}`); if (!keep(r)) return false; if (pack) packed.add(key); const a = now?.apps.find((x) => x.key === key); if (a) a.nap = true; return true; }
@@ -35,7 +37,7 @@ module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor,
       const m = read(await ask('mem ' + process.pid)); if (!m) { err = 'Muri couldn’t read the memory on this computer.'; return state(); } err = ''; working(m, Date.now()); weigh(m); now = m;
       for (const p of plan(m)) if (!stopped) await rest(p.key, p.pack);
       // Muri's own memory, once each time something has covered it for a while
-      if (!resting()) { restAt = 0; restDone = false; } else if (!restAt) restAt = Date.now(); else if (!restDone && Date.now() - restAt > (level ? 15000 : 60000)) { restDone = true; if (level) send('room:deep', true); await new Promise((r) => setTimeout(r, 400)); await ask('pack ' + pids().join(',')); }
+      if (!resting()) { restAt = 0; restDone = false; } else if (!restAt) restAt = Date.now(); else if (!restDone && Date.now() - restAt > (level || mode() !== 'day' ? 15000 : 60000)) { restDone = true; if (level || mode() !== 'day') send('room:deep', true); await new Promise((r) => setTimeout(r, 400)); await ask('pack ' + pids().join(',')); }
       if (level === 2 && covered() && cfg.memTell !== false && Date.now() - told > 7200000) { told = Date.now(); const big = m.apps.filter((a) => a.wins && !a.me && !system(a)).sort((x, y) => y.mb - x.mb)[0]; tell('Memory is full', big ? `${nameOf(big)} uses the most: ${gb(big.mb)}. Tap to see what you can close.` : 'Tap to see what fills it.'); }
       const s = await state(); send('room:memory', s); return s;
     } finally { busy = false; }
@@ -44,14 +46,14 @@ module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor,
   async function state() {
     if (!now) return { ok: false, error: err }; const list = [...now.apps].sort((x, y) => y.mb - x.mb).slice(0, 14);
     if (open) await Promise.all(list.map(async (a) => { if (a.path && !pics.has(a.key)) { pics.set(a.key, ''); try { pics.set(a.key, (await iconFor(a.path)) || ''); } catch (e) { /* a letter instead */ } } }));
-    return { ok: true, error: err, level, total: now.total, free: now.free, packed: now.packed, squeezes: now.squeezes, tight: now.limitFree / now.limit < 0.12, nap: !!cfg.nap, naps: now.apps.filter((a) => a.nap).length, apps: list.map((a) => ({ key: a.key, name: a.me ? 'Muri' : nameOf(a), mb: a.mb, n: a.n, idle: a.idle, wins: a.wins, icon: pics.get(a.key) || '', me: a.me, may: mayNap(a, never()), never: never().includes(a.key), shut: a.wins > 0 && !a.me && !system(a), s: a.nap ? 'nap' : a.sound ? 'sound' : a.seen ? 'seen' : a.busy ? 'busy' : a.wins ? 'idle' : 'back' })) };
+    return { ok: true, error: err, level, total: now.total, free: now.free, packed: now.packed, squeezes: now.squeezes, tight: now.limitFree / now.limit < 0.12, nap: !!cfg.nap, always: mode() !== 'day', naps: now.apps.filter((a) => a.nap).length, apps: list.map((a) => ({ key: a.key, name: a.me ? 'Muri' : nameOf(a), mb: a.mb, n: a.n, idle: a.idle, wins: a.wins, icon: pics.get(a.key) || '', me: a.me, may: mayNap(a, never()), never: never().includes(a.key), shut: a.wins > 0 && !a.me && !system(a), s: a.nap ? 'nap' : a.sound ? 'sound' : a.seen ? 'seen' : a.busy ? 'busy' : a.wins ? 'idle' : 'back' })) };
   }
-  function beat() { clearTimeout(timer); if (!stopped) timer = setTimeout(async () => { await look().catch(() => {}); beat(); }, open ? 3000 : cfg.nap ? 10000 : 30000); }
+  function beat() { clearTimeout(timer); if (!stopped) timer = setTimeout(async () => { await look().catch(() => {}); beat(); }, open ? 3000 : mode() === 'saver' ? 20000 : naps() ? 10000 : 30000); }
   async function act(what, key) {
     key = String(key || ''); const a = now?.apps.find((x) => x.key === key);
     if (what === 'open' || what === 'shut-panel') { open = what === 'open'; beat(); return open ? look() : state(); }
     if (what === 'look') return now ? state() : look();
-    if (what === 'on' || what === 'off') { cfg.nap = what === 'on'; save(); if (!cfg.nap) keep(await ask('wakeall')); beat(); return look(); }
+    if (what === 'on' || what === 'off') { cfg.nap = what === 'on'; save(); if (!naps()) keep(await ask('wakeall')); beat(); return look(); }
     if (what === 'squeeze') { const r = await squeeze(); return { ...(await look()), did: r }; }
     if (!a) return { ...(await state()), did: { ok: false, error: 'It’s no longer open.' } };
     if (what === 'never') { cfg.napNever = never().includes(key) ? never().filter((k) => k !== key) : [...never(), key].slice(-60); save(); if (a.nap) keep(await ask('wake ' + b64(key))); return look(); }
@@ -66,6 +68,6 @@ module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor,
     return new Promise((res) => { const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile -EncodedCommand ${e}'; exit $p.ExitCode } catch { exit 5 }`], { windowsHide: true, stdio: 'ignore' }); p.on('error', () => res({ ok: false, error: 'Windows couldn’t start it.' })); p.on('exit', (c) => res(c === 0 ? { ok: true } : { ok: false, error: c === 5 ? 'Windows needs your Yes for this.' : 'Windows didn’t accept it.' })); });
   }
   async function start() { try { const s = fs.readFileSync(FILE, 'utf8').trim(); if (/^[\d:,]+$/.test(s)) await ask('putright ' + s); fs.rmSync(FILE, { force: true }); } catch (e) { /* nothing was left napping */ } await look().catch(() => {}); beat(); }
-  return { start, look, act, state, stop: () => { stopped = true; clearTimeout(timer); try { fs.rmSync(FILE, { force: true }); } catch (e) { /* no file */ } } };
+  return { start, look, act, state, raw: () => now?.apps || [], squeezes: () => now?.squeezes, nameOf, system, GAMES, iconOf: async (f) => { try { return (await iconFor(f)) || ''; } catch (e) { return ''; } }, stop: () => { stopped = true; clearTimeout(timer); try { fs.rmSync(FILE, { force: true }); } catch (e) { /* no file */ } } };
 };
 Object.assign(module.exports, { read, levelOf, nameOf, mayNap });
