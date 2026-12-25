@@ -1,5 +1,11 @@
 # What's new
 
+## 3.4
+- Equations on the whiteboard, in your own marker hand. Tap the root sign, type LaTeX or just E_min = k_B T ln 2, and see it as you type. Fractions, roots, sums, integrals, Greek, matrices, brackets, kets and more
+- Writing that looks like an equation becomes one by itself, in text, on sticky notes and in decks. Inside a sentence, put $ on both sides of the maths
+- In decks, equations are drawn stroke by stroke, and AI knows how to write them
+- A restart button beside Settings. When a new Muri is waiting, the button gets a dot, and one tap opens it
+
 ## 3.3
 - Whiteboard decks answer every tap again: the deck list, the slides, a finger on the glass, and the arrow keys. Resting your fingers on the touchpad no longer hides the slide; a real swipe still takes you on
 - New version, beside a deck's name: say what should change and AI builds v2, v3 and so on. Every new board is tried out first, and you keep all the versions. v1 and v2 are one tap apart

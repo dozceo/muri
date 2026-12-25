@@ -1,7 +1,7 @@
 {
   "name": "muri",
   "productName": "Muri",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Your desktop as a 3D room: your open windows in a box, a mat for each project, a real clock, whiteboard and inbox.",
   "main": "main.cjs",
   "scripts": {
