@@ -5,6 +5,7 @@
 #   attach <hwnd> | fit <hwnd> | toggle | show <hwnd> | over <hwnd> | apps | quit   (the desktop)
 #   isdesk <hwnd> | look <hwnd> | front <h> | min <h> | close <h>                    (your open windows)
 #   mem <pid> | nap <0|1> <name> | wake <name> | wakeall | shut <name> | putright <list> | pack <pids>   (memory; see memory.cs)
+#   end <name> | names <pids> | power | pset … | chip | prefer … | prefs … | starts | start …           (performance modes; see power.cs)
 #   vol [0..1] | mute <0|1>                                                         (the radio's knob)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
@@ -207,6 +208,8 @@ $script:winOk = $null; $script:winErr = ''
 function Use-Win { if ($null -eq $script:winOk) { try { Add-Type -TypeDefinition $winCode; $script:winOk = $true } catch { $script:winOk = $false; $script:winErr = ($_.Exception.Message -replace '\s+', ' ') } }; if (-not $script:winOk) { throw ('windows: ' + $script:winErr) } }
 $script:memOk = $null; $script:memErr = ''
 function Use-Mem { if ($null -eq $script:memOk) { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'memory.cs'))) -IgnoreWarnings; $script:memOk = $true } catch { $script:memOk = $false; $script:memErr = ($_.Exception.Message -replace '\s+', ' ') } }; if (-not $script:memOk) { throw ('memory: ' + $script:memErr) } }
+$script:powOk = $null; $script:powErr = ''
+function Use-Pow { if ($null -eq $script:powOk) { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'power.cs'))) -IgnoreWarnings; $script:powOk = $true } catch { $script:powOk = $false; $script:powErr = ($_.Exception.Message -replace '\s+', ' ') } }; if (-not $script:powOk) { throw ('power: ' + $script:powErr) } }
 function Text64($s) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)) }
 [Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
 while ($true) {
@@ -237,6 +240,15 @@ while ($true) {
       'wakeall' { $r = if ($script:memOk) { [MuriMem]::WakeAll() } else { 'ok -' } }
       'putright' { Use-Mem; $r = [MuriMem]::PutRight($p[1]) }
       'shut' { Use-Mem; $r = [MuriMem]::Shut((Text64 $p[1])) }
+      'end' { Use-Mem; $r = [MuriMem]::End((Text64 $p[1])) }
+      'names' { Use-Mem; $r = [MuriMem]::Names($p[1]) }
+      'power' { Use-Pow; $r = [MuriPower]::Look() }
+      'pset' { Use-Pow; $r = [MuriPower]::Set($p[1], $p[2], $(if ($p.Length -gt 3) { $p[3] } else { '' })) }
+      'chip' { Use-Pow; $r = [MuriPower]::Chip() }
+      'prefer' { Use-Pow; $r = [MuriPower]::Prefer((Text64 $p[2]), [int]$p[1]) }
+      'prefs' { Use-Pow; $r = [MuriPower]::Prefs($p[1]) }
+      'starts' { Use-Pow; $r = [MuriPower]::Starts() }
+      'start' { Use-Pow; $r = [MuriPower]::Start($p[1], (Text64 $p[3]), $p[2] -eq '1') }
       'pack' { Use-Mem; $r = [MuriMem]::Pack($p[1]) }
     }
   } catch { $r = 'error ' + $_.Exception.Message }

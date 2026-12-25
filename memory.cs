@@ -187,6 +187,14 @@ public static class MuriMem {
     EnumWindows(delegate(IntPtr h, IntPtr x) { uint pid; if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0 || GetWindow(h, 4) != IntPtr.Zero || (GetLong(h, -20).ToInt64() & 0x80) != 0) return true; GetWindowThreadProcessId(h, out pid); if (pids.Contains(pid)) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); n++; } return true; }, IntPtr.Zero);
     return n > 0 ? "ok " + n : "none";
   }
+  // ends a helper that has no window to close, only when you tap it and only for programs Muri knows (modes.cjs keeps that list)
+  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h, uint code);
+  public static string End(string key) {
+    App a; lock (gate) { if (!last.TryGetValue(key, out a)) return "gone"; } if (a.wins > 0) return Shut(key); int n = 0, no = 0;
+    foreach (Proc p in a.list) { IntPtr h = OpenProcess(0x1001, false, p.pid); if (h == IntPtr.Zero) { no++; continue; } try { if (!Same(h, p.made)) continue; string f = PathOf(p.pid); if (f == "" || f.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)) { no++; continue; } if (TerminateProcess(h, 0)) n++; else no++; } finally { CloseHandle(h); } }
+    return n > 0 ? "ok " + n : "no";
+  }
+  public static string Names(string pids) { Dictionary<uint, string> by = new Dictionary<uint, string>(); foreach (App a in last.Values) foreach (Proc p in a.list) by[p.pid] = a.key; StringBuilder s = new StringBuilder(); foreach (string x in pids.Split(',')) { uint pid; string k; s.Append(s.Length > 0 ? "," : "").Append(B64(uint.TryParse(x, out pid) && by.TryGetValue(pid, out k) ? k : "?")); } return s.ToString(); }
   // Muri itself, while something covers it
   public static string Pack(string pids) { int n = 0; foreach (string x in pids.Split(',')) { uint pid; if (!uint.TryParse(x, out pid)) continue; IntPtr h = OpenProcess(0x1000 | 0x0100, false, pid); if (h == IntPtr.Zero) continue; if (SetProcessWorkingSetSize(h, new IntPtr(-1), new IntPtr(-1))) n++; CloseHandle(h); } return "ok " + n; }
 
