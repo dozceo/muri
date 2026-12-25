@@ -1,5 +1,9 @@
 # What's new
 
+## 3.2
+- The Windows key and the Copilot key can open Muri. Press one on its own, or twice, and choose what happens: search, your apps, a thought, a thought you say out loud, the room, your companion or Claude. Settings, Windows app
+- Win+E, Win+Shift+S and the others stay as they are, and Ctrl+Esc still opens Start
+
 ## 3.1
 - Scrolling follows your fingers. The room moves as far as they do, at once, passes one place after another and settles softly. How fast: Settings, Look, Scrolling
 - Your Windows apps are in Muri. The ones you pin stand in the room; all of them are under Apps (key W). Each has an icon of Muri's own. Right-click one to change its symbol, colour, picture or name, or to put it on your Windows desktop with that icon
