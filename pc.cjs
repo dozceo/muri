@@ -8,7 +8,7 @@ module.exports = function makePc({ app, shell, dialog, win, ask, iconFor, openTa
   function used(t) { const k = String(t).toLowerCase(); const u = uses[k] || { n: 0, t: 0 }; uses[k] = { n: u.n + 1, t: Date.now() }; clearTimeout(usesT); usesT = setTimeout(() => { try { fs.writeFileSync(USES, JSON.stringify(uses)); } catch (e) { /* not fatal */ } }, 1500); }
   const habit = (t) => { const u = uses[String(t).toLowerCase()]; if (!u) return 0; const d = (Date.now() - u.t) / 864e5; return Math.min(40, u.n * 6) * (d < 1 ? 1.2 : d < 7 ? 1 : d < 30 ? 0.6 : 0.3); };
   /* ---- installed apps ---- */
-  let apps = [], appsAt = 0, appsBusy = null; const NOT_APP = /(uninstall|readme|release notes|license|help$|documentation|website|remove |repair|report a bug|user guide|manual$)/i;
+  let apps = [], appsAt = 0, appsBusy = null; const NOT_APP = /(uninstall|readme|release notes|license|help$|documentation|website|remove |repair|report a bug|user guide|manuals?\b|module docs|\bfaqs?\b|get help|^visit |support center|check for updates|error reporter|install additional|reset preferences|speed test|about java|pydoc)/i, SYSTEM = /[\\/](administrative tools|maintenance|system tools|accessibility|accessories|windows powershell|microsoft office tools)[\\/]/i;
   function walkLnk(dir, out, depth = 0) { let es = []; try { es = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; } for (const e of es) { const p = path.join(dir, e.name); if (e.isDirectory()) { if (depth < 4) walkLnk(p, out, depth + 1); } else if (/\.(lnk|url|appref-ms)$/i.test(e.name)) { const name = e.name.replace(/\.[^.]+$/, ''); if (!NOT_APP.test(name)) out.push({ name, path: p }); } } }
   async function loadApps() {
     const out = [];
@@ -17,6 +17,19 @@ module.exports = function makePc({ app, shell, dialog, win, ask, iconFor, openTa
       const r = await ask('apps'); if (r && !r.startsWith('error')) { try { const have = new Set(out.map((a) => a.name.toLowerCase())); [].concat(JSON.parse(Buffer.from(r, 'base64').toString('utf8'))).forEach((a) => { if (a?.Name && a?.AppID && !have.has(a.Name.toLowerCase()) && !NOT_APP.test(a.Name)) out.push({ name: a.Name, path: 'shell:AppsFolder\\' + a.AppID, store: 1 }); }); } catch (e) { /* only the Start menu then */ } }
     } else for (const d of ['/usr/share/applications', '/var/lib/snapd/desktop/applications', path.join(home, '.local/share/applications')]) { let fs_ = []; try { fs_ = fs.readdirSync(d); } catch (e) { continue; } fs_.filter((f) => f.endsWith('.desktop')).forEach((f) => { try { const t = fs.readFileSync(path.join(d, f), 'utf8'); if (/^NoDisplay=true/m.test(t)) return; const n = t.match(/^Name=(.+)$/m); if (n) out.push({ name: n[1].trim(), path: path.join(d, f) }); } catch (e) { /* skip */ } }); }
     const seen = new Map(); out.forEach((a) => { const k = a.name.toLowerCase(); if (!seen.has(k)) seen.set(k, a); }); apps = [...seen.values()]; appsAt = Date.now();
+  }
+  // every program, for the app drawer: name, what opens it, Windows' own picture, and how much you use it
+  async function allApps() { await getApps(); await Promise.all(apps.filter((a) => !a.store && a.icon === undefined).map(async (a) => { a.icon = await iconFor(a.path, path.extname(a.path).toLowerCase()).catch(() => ''); })); return apps.map((a) => ({ name: a.name, path: a.path, icon: a.icon || '', store: !!a.store, sys: SYSTEM.test(a.path), use: habit(a.path) })); }
+  // a real Windows shortcut that wears the picture you chose in Muri, on the Desktop
+  function dressed(name, target, png) {
+    if (!IS_WIN) return { ok: false, error: 'This works on Windows' }; const a = apps.find((x) => x.path === target); if (!a) return { ok: false, error: 'That program isn’t there any more' }; const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(png)); if (!m || m[1].length > 2e6) return { ok: false, error: 'No picture' };
+    try {
+      const img = Buffer.from(m[1], 'base64'), head = Buffer.alloc(22); head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4); head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12); head.writeUInt32LE(img.length, 14); head.writeUInt32LE(22, 18); // an .ico with one 256 px picture in it
+      const clean = String(name || a.name).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'App', dir = path.join(data, 'icons'); fs.mkdirSync(dir, { recursive: true }); const ico = path.join(dir, clean + ' ' + Date.now().toString(36) + '.ico'); fs.writeFileSync(ico, Buffer.concat([head, img]));
+      let from = { target: a.path }; if (/\.lnk$/i.test(a.path)) { try { from = shell.readShortcutLink(a.path); } catch (e) { /* plain link */ } } if (a.store) from = { target: path.join(process.env.windir || 'C:\\Windows', 'explorer.exe'), args: a.path };
+      let out = path.join(app.getPath('desktop'), clean + '.lnk'); if (fs.existsSync(out)) out = path.join(app.getPath('desktop'), clean + ' - Muri.lnk'); const done = shell.writeShortcutLink(out, fs.existsSync(out) ? 'replace' : 'create', { target: from.target, args: from.args || '', cwd: from.cwd || '', description: from.description || a.name, icon: ico, iconIndex: 0, ...(from.appUserModelId ? { appUserModelId: from.appUserModelId } : {}) });
+      return done ? { ok: true, file: path.basename(out) } : { ok: false, error: 'Windows did not take the shortcut' };
+    } catch (e) { return { ok: false, error: e.message }; }
   }
   const getApps = () => { if (!apps.length || Date.now() - appsAt > 6e5) appsBusy = appsBusy || loadApps().finally(() => { appsBusy = null; }); return apps.length ? Promise.resolve() : appsBusy; };
   /* ---- the file index ---- */
@@ -65,5 +78,5 @@ module.exports = function makePc({ app, shell, dialog, win, ask, iconFor, openTa
     return { ok: false, error: 'Unknown tool' };
   }
   async function pickFolder(from) { const r = await dialog.showOpenDialog(win(), { title: 'Which folder is this project in?', defaultPath: from && isDir(from) ? from : home, properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; }
-  return { start, find, recent, pulse, openWith, pickFolder, used, stat, count: () => apps.length, ready: getApps, rebuild: () => w && w.postMessage({ rebuild: 1 }), stop: () => { try { w && w.terminate(); } catch (e) { /* gone */ } } };
+  return { start, allApps, dressed, find, recent, pulse, openWith, pickFolder, used, stat, count: () => apps.length, ready: getApps, rebuild: () => w && w.postMessage({ rebuild: 1 }), stop: () => { try { w && w.terminate(); } catch (e) { /* gone */ } } };
 };

@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('bench', {
   diagrams: () => ipcRenderer.invoke('room:diagrams'),
   // the PC: apps, files, what you had open, a project's tools
   find: (q) => ipcRenderer.invoke('pc:find', String(q)),
+  apps: () => ipcRenderer.invoke('pc:apps'),
+  dressed: (name, target, png) => ipcRenderer.invoke('pc:dressed', String(name), String(target), String(png)),
   recent: () => ipcRenderer.invoke('pc:recent'),
   pulse: (dir) => ipcRenderer.invoke('pc:pulse', String(dir)),
   openWith: (tool, dir) => ipcRenderer.invoke('pc:openWith', String(tool), String(dir)),

@@ -146,10 +146,10 @@ function guard(w) { // pages inside Muri never navigate away or open windows by 
   w.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('room://app/')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url); } });
 }
 function applyLogin() { if (!IS_WIN) return; app.setLoginItemSettings({ openAtLogin: !!cfg.startAtLogin, path: process.execPath, args: [app.getAppPath()] }); }
-function makeShortcut() {
-  if (cfg.shortcutMade === 'Muri' || !IS_WIN) return;
-  const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), lnk = path.join(dir, 'Muri.lnk');
-  try { shell.writeShortcutLink(lnk, { target: process.execPath, args: `"${app.getAppPath()}"`, icon: ICON, iconIndex: 0, description: 'Your 3D room desktop' }); cfg.shortcutMade = 'Muri'; saveCfg(); } catch (e) { /* not fatal */ }
+function makeShortcut() { // Muri in the Start menu and on the Desktop, with its own picture; once, so one you remove stays removed
+  if (cfg.shortcutMade === 'Muri 2' || !IS_WIN) return;
+  const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), o = { target: process.execPath, args: `"${app.getAppPath()}"`, cwd: app.getAppPath(), icon: ICON, iconIndex: 0, description: 'Your 3D room desktop', appUserModelId: 'Muri.Desktop' };
+  try { for (const lnk of [path.join(dir, 'Muri.lnk'), path.join(app.getPath('desktop'), 'Muri.lnk')]) shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', o); cfg.shortcutMade = 'Muri 2'; saveCfg(); } catch (e) { /* not fatal */ }
 }
 function makeTray() {
   if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')).resize({ width: 16, height: 16, quality: 'best' })); tray.on('click', bringForward); tray.on('right-click', () => tray.popUpContextMenu(trayMenu())); }
@@ -412,6 +412,8 @@ handle('room:projectDrop', async (area, name, paths) => { // copies, never moves
 });
 handle('room:notify', (t, b) => { if (!Notification.isSupported()) return { ok: false }; const n = new Notification({ title: String(t).slice(0, 80), body: String(b || '').slice(0, 200), icon: path.join(__dirname, 'icon.png'), silent: true }); n.on('click', bringForward); n.show(); return { ok: true }; });
 handle('pc:find', (q) => pc.find(q));
+handle('pc:apps', () => pc.allApps());
+handle('pc:dressed', (name, target, png) => pc.dressed(String(name), String(target), png));
 handle('pc:recent', () => pc.recent());
 handle('pc:pulse', (d) => (typeof d === 'string' && path.isAbsolute(d) ? pc.pulse(d) : null));
 handle('pc:openWith', (tool, d) => pc.openWith(String(tool), d));
