@@ -1,5 +1,10 @@
 # What's new
 
+## 3.6.1
+- The scan knows many more extras: the laptop maker's helpers, projector and phone-remote tools, widgets, and Store programs that start with Windows
+- Helpers that start with Windows can rest in one tap, with one question from Windows, and go back the same way
+- The hidden Linux machine called Vmmem is named for what it usually is, the Claude app's workspace, and no longer mistaken for WSL
+
 ## 3.6
 - Three performance modes, in the card under the memory light, in search and in the tray menu. Full speed, Everyday and Saver. Everyday is Windows exactly as you had it: Muri writes that down before it changes anything, and puts it back when you choose Everyday or quit
 - Saver goes further than Windows' own: best-efficiency power mode, energy saver, no processor bursts, a 60 Hz screen, earlier naps, and the 3D room resting as a still picture on the small graphics chip. It can come on by itself at 25% battery
