@@ -6,9 +6,17 @@ import * as TH from './thoughts.js';
 import { hear, tell } from './saying.js';
 import { all as books } from './books.js';
 import { parseTimer } from './timer.js';
+import { families, versions, rootOf, deckById } from './decks.js';
 import { APP, MODES, MODE_INFO, getApps, store, SOURCES, blocksFor, openTarget, lsGet } from './data.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// "build v2 of My talk", "make the latest version of the whiteboard and make it shorter"
+export function newVersion(raw) {
+  const m = raw.match(/^(?:(?:hey |ok )?(?:claude|ai|muri)[, ]+)?(?:please )?(?:build|make|create|write|draw|give me|do)\s+(?:(?:me|a|an|the|my)\s+)*(?:(latest|newest|updated|up[- ]to[- ]date|current)\s+version|(?:next|new|second|another)\s+version|v(?:ersion)?\.?\s*\d+(?:\.\d+)?)\b\s*(?:(?:of|for)\s+)?(.*)$/i); if (!m) return null;
+  const rest = m[2].trim(), low = rest.toLowerCase(), all = families(), d = all.filter((x) => low.includes(x.title.toLowerCase())).sort((a, b) => b.title.length - a.title.length)[0] || (!rest || /^(?:the |my |this |that )*(?:white ?board|deck|board|slides?)\b/.test(low) ? deckById(lsGet('deck', 'live')) || all[0] : null); if (!d) return null;
+  const said = d.title && low.includes(d.title.toLowerCase()) ? rest.slice(low.indexOf(d.title.toLowerCase()) + d.title.length) : rest.replace(/^(?:(?:the|my|this|that)\s+)*(?:white ?board|deck|board|slides?)\b/i, ''); const v = versions(rootOf(d)).reduce((n, x) => Math.max(n, x.v || 1), 1) + 1;
+  return { k: 'Whiteboard', t: `Build v${v} of ${d.title}`, s: 'AI writes it, you keep the old one', act: ['remake', d.id, said.replace(/^[\s,.;:-]*(?:and|with|but|so)?\s*(?:ok|okay|please)?[\s,.]*/i, '').replace(/[\s,.]*\b(?:ok|okay|please)[\s.]*$/i, ''), !!m[1]], c: '#D23441', z: 500 };
+}
 const TONE = ['#2a9f90', '#4f74dc', '#d9567a', '#b98d2e', '#7a5cc2', '#4a8a58']; const tone = (s) => TONE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TONE.length];
 const words = (s) => s.toLowerCase().split(/[\s\-_.·/\\]+/);
 function rank(q, r) { const t = r.t.toLowerCase(), w = words(t), toks = q.split(/\s+/); if (t === q) return 130; if (t.startsWith(q)) return 95; if (toks.every((k) => w.some((x) => x.startsWith(k)))) return 74; if (toks.every((k) => t.includes(k))) return 48; const all = (r.t + ' ' + (r.s || '') + ' ' + r.k).toLowerCase(); return toks.every((k) => all.includes(k)) ? 26 : 0; }
@@ -31,12 +39,12 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   const glyph = (r) => (r.icon ? `<img src="${r.icon}" alt="">` : `<i style="--k:${r.c || tone(r.k)}">${esc(r.k === 'File' || r.k === 'Folder' ? '' : r.t[0]?.toUpperCase() || '')}</i>`);
   function build() {
     const raw = input.value.trim(), q = raw.toLowerCase(); let out;
-    if (mode === 'note') { const p = hear(raw); rows = raw ? [{ k: 'Save', t: p.text || raw, s: tell(p), act: ['note'], c: p.room ? P.floorOf(p.room.floor).color : '#1d2730' }] : []; sel = 0; return draw(raw); }
+    const nv = newVersion(raw); if (mode === 'note' && nv) { rows = [nv]; sel = 0; return draw(raw); } if (mode === 'note') { const p = hear(raw); rows = raw ? [{ k: 'Save', t: p.text || raw, s: tell(p), act: ['note'], c: p.room ? P.floorOf(p.room.floor).color : '#1d2730' }] : []; sel = 0; return draw(raw); }
     if (!q) { const recent = P.works().filter((r) => P.lastTouch(r)).sort((a, b) => P.lastTouch(b) - P.lastTouch(a)).slice(0, 4).map((r) => ({ k: 'Project', t: r.name, s: r.left || r.next, act: ['mat', r.id], c: P.floorOf(r.floor).color })); out = [{ k: 'Do', t: 'Where I left off', act: ['left'] }, ...recent, ...base().filter((r) => ['Place', 'Link'].includes(r.k))].slice(0, 8); }
     else {
       out = base().map((r) => ({ ...r, z: rank(q, r) + (r.w || 0) })).filter((r) => r.z > (r.w || 0)); if (pc.q === q) { pc.apps.forEach((a) => out.push({ k: 'App', t: a.name, icon: iconFor(a), act: ['open', a.path], z: a.s + 14 })); pc.files.forEach((f) => out.push({ k: f.dir ? 'Folder' : 'File', t: f.name, s: f.sub, icon: f.icon, act: ['open', f.path], path: f.path, z: f.s - 12 })); }
       const tm = parseTimer(raw); if (tm) out.push({ k: 'Timer', t: `Start a ${tm}-minute timer`, act: ['timer', tm], c: '#2450cf', z: 400 }); if (/^(stop|cancel)( the)?( timer)?$/.test(q)) out.push({ k: 'Timer', t: 'Stop the timer', act: ['timer', 0], c: '#d8262c', z: 400 });
-      const had = new Set(); out = out.sort((a, b) => b.z - a.z).filter((r) => { const k = (r.k === 'App' || r.k === 'Link' ? 'app' : r.k) + r.t.toLowerCase() + (r.path || ''); if (had.has(k)) return false; had.add(k); return true; }).slice(0, 9);
+      if (nv) out.push(nv); const had = new Set(); out = out.sort((a, b) => b.z - a.z).filter((r) => { const k = (r.k === 'App' || r.k === 'Link' ? 'app' : r.k) + r.t.toLowerCase() + (r.path || ''); if (had.has(k)) return false; had.add(k); return true; }).slice(0, 9);
       out.push({ k: 'Thought', t: raw, act: ['note'], say: 1 }, { k: 'Claude', t: raw, act: ['ask'], say: 1 });
     }
     rows = out; sel = Math.min(sel, rows.length - 1); if (sel < 0) sel = 0; draw(raw);
@@ -53,7 +61,7 @@ export function createPalette({ box, input, list, answer, H, quick }) {
   input.addEventListener('input', () => { sel = 0; build(); look(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, rows.length - 1); draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); draw(); e.preventDefault(); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (e.isComposing) return; if (mode === 'note' || e.ctrlKey || e.metaKey) save(); else run(rows[sel]); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (e.isComposing) return; if (mode === 'note' && rows[0]?.act[0] === 'remake') run(rows[0]); else if (mode === 'note' || e.ctrlKey || e.metaKey) save(); else run(rows[sel]); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o' && rows[sel]?.path) { e.preventDefault(); H.close(); APP.showInFolder(rows[sel].path); }
     else if (e.key === 'Tab' && quick) { e.preventDefault(); open(mode === 'note' ? 'find' : 'note', true); } else if (e.key === 'Escape') { e.preventDefault(); H.close(); }
     e.stopPropagation();

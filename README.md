@@ -125,7 +125,7 @@ Muri reads the names of your files and apps (for search), the titles of your ope
 - Looking for a new version, if the copy you use has an update address in `package.json`.
 - Sync between devices, through a Supabase project of your own (`room/config.js`).
 - An inbox service of your own ([docs/INBOX.md](docs/INBOX.md)).
-- Asking an AI to write a whiteboard deck or a storyboard, with your own Claude, Gemini or OpenRouter key. The key stays on your computer, and pictures and clips are never sent.
+- Asking an AI to write a whiteboard deck, the next version of one, or a storyboard, with your own Claude, Gemini or OpenRouter key. The key stays on your computer, and pictures and clips are never sent.
 
 ## How it works
 

@@ -1,7 +1,9 @@
 // Panels over the room: inbox, block card, blueprint viewer and the whiteboard deck menu. Settings live in settings.js.
 import { store, MODE_INFO, SOURCES, KINDS, itemsFor, setItem, saveBlock, saveBlueprint, cfg, timeAgo, lsGet, lsSet, openTarget, saveFile } from './data.js';
 import { gmail, gmailOn, gmailAvailable, loadGmail } from './feeds.js';
-import { BUILT, savedDecks, saveDeck, deckFromContent, liveContent, generate, withBridge, grouped, setOf, putInSet, deckFile } from './decks.js';
+import { BUILT, savedDecks, saveDeck, deckFromContent, liveContent, generate, withBridge, grouped, setOf, putInSet, deckFile, engine, rootOf, deckById, versions, families, usedVersion, deckScript, nameOf } from './decks.js';
+import { PICKS, parts, build, forChat, fromChat, chatUrl, hasAI } from './remake.js';
+import { mic } from './voice.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -147,31 +149,58 @@ function pinFile(f) {
 /* ---------------- whiteboard decks ---------------- */
 let currentDeck = lsGet('deck', 'live');
 export function deckBar(show) { const el = $('#decks'); el.classList.toggle('on', show); if (!show) el.classList.remove('open'); if (show) renderDeckBar(); }
+let barHtml = ''; // written only when it changes: a button that is rebuilt under your finger never hears the click
 function renderDeckBar() {
-  const all = [...BUILT, ...savedDecks()]; const cur = all.find((d) => d.id === currentDeck) || BUILT[0];
-  $('#decks').innerHTML = `<button class="dk-cur" data-act="menu" aria-expanded="${$('#decks').classList.contains('open')}"><i></i>${esc(cur.title)}<span>▾</span></button>
-    <div class="dk-menu" role="menu"><button role="menuitem" data-act="mine">My whiteboard</button><hr>${grouped(all).map(([s, l]) => (s ? `<p>${esc(s)}</p>` : '') + l.map((d) => `<button role="menuitem" class="${d.id === currentDeck ? 'on' : ''}" data-deck="${esc(d.id)}">${esc(d.title)}${d.kind === 'live' ? '<em>live</em>' : ''}</button>`).join('')).join('')}
+  const box = $('#decks'), cur = deckById(currentDeck) || BUILT[0], vs = versions(rootOf(cur)), open = box.classList.contains('open');
+  const html = `<div class="dk-row"><button class="dk-cur" data-act="menu" aria-haspopup="menu"><i></i>${esc(cur.title)}<span>▾</span></button>${vs.length > 1 ? `<span class="dk-vs" role="group" aria-label="Versions">${vs.map((d) => `<button data-deck="${esc(d.id)}" class="${d.id === cur.id ? 'on' : ''}" aria-pressed="${d.id === cur.id}"${d.note ? ` title="${esc(d.note)}"` : ''}>v${d.v || 1}</button>`).join('')}</span>` : ''}<button class="dk-new" data-act="next">New version</button><button class="dk-full" data-act="full" aria-label="Fill the window" title="Fill the window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="dk-menu" role="menu"><button role="menuitem" data-act="mine">My whiteboard</button><hr>${grouped(families()).map(([s, l]) => (s ? `<p>${esc(s)}</p>` : '') + l.map((d) => `<button role="menuitem" class="${rootOf(d) === rootOf(cur) ? 'on' : ''}" data-deck="${esc(d.id)}">${esc(d.title)}${d.kind === 'live' ? '<em>live</em>' : d.v > 1 ? `<em>v${d.v}</em>` : ''}</button>`).join('')).join('')}
     <hr>${cur.kind === 'live' ? '' : '<button role="menuitem" data-act="give">Save a copy to send</button><button role="menuitem" data-act="set">' + (setOf(cur.id) ? 'Change its set…' : 'Put it in a set…') + '</button>'}<label role="menuitem">Import a deck file…<input type="file" accept=".html,text/html" data-act="import" hidden></label><button role="menuitem" data-act="ai">New deck with AI…</button><button role="menuitem" data-act="manage">Manage decks…</button></div>`;
+  if (html !== barHtml) { barHtml = html; box.innerHTML = html; } box.querySelector('.dk-cur')?.setAttribute('aria-expanded', open);
 }
-export async function loadDeck(frame, id = currentDeck) {
-  currentDeck = id; lsSet('deck', id);
-  const d = [...BUILT, ...savedDecks()].find((x) => x.id === id) || BUILT[0];
-  frame.removeAttribute('srcdoc'); frame.removeAttribute('src');
-  if (d.kind === 'file') frame.srcdoc = withBridge(await (await fetch(d.src)).text());
-  else if (d.kind === 'live') frame.srcdoc = await deckFromContent(liveContent(hooks.mode()));
-  else if (d.kind === 'import') frame.srcdoc = withBridge(d.html);
-  else if (d.kind === 'ai') frame.srcdoc = await deckFromContent(d.js);
-  renderDeckBar();
+
+/* the next version of a deck: say what should change, and the one you have stays */
+let job = null;
+export async function remakePanel(frame, say = '', which = '', fresh = false) {
+  if (which && which !== currentDeck && deckById(which)) await loadDeck(frame, which); const d = deckById(currentDeck) || BUILT[0], js = await deckScript(d).catch(() => ''), ai = await hasAI(), v = versions(rootOf(d)).reduce((n, x) => Math.max(n, x.v || 1), 1) + 1, el = $('#aideck');
+  if (!js || !parts(js).boards.length) return toast('AI can’t rebuild this one', 'It wasn’t made with the whiteboard-deck tool. Use New deck with AI.');
+  const n = hooks.deckAt?.()?.[0] ?? 0, one = parts(js).boards.length === hooks.deckCount?.() ? parts(js).boards[n] : null; job = { d, js, v, one, stop: false }; const me = job;
+  el.innerHTML = `<h2>${esc(d.title)}, v${v}</h2><p class="dim">Say what should change. You keep ${d.v > 1 ? 'v' + d.v : 'the one you have'}.</p>
+    <div class="chips" role="group" aria-label="What kind of change">${Object.entries(PICKS).map(([k, [l]]) => `<button class="chip${k === 'fresh' && fresh ? ' on' : ''}" type="button" data-act="r-pick" data-k="${k}" aria-pressed="${k === 'fresh' && fresh}">${l}</button>`).join('')}${one ? `<button class="chip" type="button" data-act="r-pick" data-k="one" aria-pressed="false">Only this board</button>` : ''}</div>
+    <label>In your words<span class="say"><textarea id="r-say" rows="4" placeholder="Add a board about exam week, and make the ending stronger">${esc(say)}</textarea><button id="r-mic" class="mic" aria-label="Speak"></button></span></label>
+    <div class="acts"><button class="btn pri" data-act="${ai ? 'r-go' : 'r-chat'}">${ai ? `Build v${v}` : 'Copy it for Claude'}</button><button class="btn" data-act="close">Cancel</button></div>
+    ${ai ? '' : `<div class="grp r-paste"><p class="dim">No AI key is set on this computer, so your own Claude chat does it. Copy, paste it into the chat, then put Claude’s answer here.</p><textarea id="r-back" rows="3" aria-label="Claude’s answer" placeholder="Paste Claude’s whole answer"></textarea><div class="acts"><button class="btn" data-act="r-take">Make v${v} from it</button><button class="btn" data-act="r-key">Add a key instead</button></div></div>`}
+    <div class="r-bar" hidden><i></i></div><p class="dim" id="a-status" role="status"></p>`;
+  open('#aideck'); mic($('#r-mic'), $('#r-say'), { say: toast }); setTimeout(() => me === job && $('#r-say')?.focus(), 60);
+}
+async function remakeAct(t, frame) {
+  const me = job, a = t.dataset.act, st = $('#a-status'), bar = $('#aideck .r-bar'); if (!me) return; const step = (s, k) => { if (me !== job) return; st.textContent = s; bar.hidden = false; bar.firstChild.style.width = Math.round(6 + 92 * (k || 0)) + '%'; };
+  if (a === 'r-pick') { const on = !t.classList.contains('on'); t.classList.toggle('on', on); t.setAttribute('aria-pressed', on); return; }
+  if (a === 'r-key') return hooks.openSettings('board');
+  const keys = [...document.querySelectorAll('#aideck .chip.on')].map((c) => c.dataset.k), say = $('#r-say').value.trim(), o = { js: me.js, title: me.d.title, v: me.v, say, picks: keys.filter((k) => PICKS[k]).map((k) => PICKS[k][1]), facts: keys.includes('fresh') ? hooks.workBrief?.() || '' : '' };
+  if (a !== 'r-take' && !say && !o.picks.length) { st.textContent = 'Say what should change, or tap one of the choices.'; return $('#r-say').focus(); }
+  if (a === 'r-chat') { if (keys.includes('one') && me.one) o.say += `\nChange only the board "${me.one.name}" (number ${me.one.n}). Keep every other number.`; try { await navigator.clipboard.writeText(forChat(o)); st.textContent = 'Copied. Paste it into the Claude chat that opens, then bring the answer back here.'; hooks.launch(chatUrl()); } catch (e) { st.textContent = 'Copying was refused. Click in the window once and try again.'; } return; }
+  t.disabled = true; try {
+    const eng = await engine(); let r; if (a === 'r-take') { step('Trying the boards…', 0.6); r = await fromChat($('#r-back').value, { js: me.js, engine: eng }); } else r = await build({ ...o, only: keys.includes('one') && me.one ? me.one.n : 0, engine: eng, step, stopped: () => me !== job });
+    if (me !== job) return; const d = { id: 'ai-' + Date.now(), title: me.d.title, kind: 'ai', js: r.js, of: rootOf(me.d), v: me.v, note: (r.said || say).slice(0, 160), at: Date.now() };
+    if (!saveDeck(d)) { st.textContent = 'There is no room left to keep it. Remove an old version in Manage decks, then try again.'; t.disabled = false; return; }
+    if (setOf(rootOf(me.d))) putInSet(d.id, setOf(rootOf(me.d))); job = null; closeAll(); await loadDeck(frame, d.id, [r.first, 0]); toast(`v${d.v} is on the board`, r.lost.length ? `${r.lost.length === 1 ? 'One board' : r.lost.length + ' boards'} didn’t work out, so the old one stayed: ${r.lost.slice(0, 2).join(', ')}.` : r.said || `${r.changed} ${r.changed === 1 ? 'board' : 'boards'} changed.`);
+  } catch (e) { if (me !== job || e.stop) return; bar.hidden = true; st.textContent = e.code === 'no-ai' ? 'Add an AI key first, in Settings, Whiteboard.' : String(e.message || e); t.disabled = false; }
+}
+let loading = 0;
+export async function loadDeck(frame, id = currentDeck, at = null) {
+  const d = deckById(id) || BUILT[0], mine = ++loading; if (d.id !== currentDeck) hooks.deckTurned?.(at); else if (at) hooks.deckTurned?.(at); currentDeck = d.id; lsSet('deck', d.id); usedVersion(d); renderDeckBar();
+  try { const html = d.kind === 'file' ? withBridge(await (await fetch(d.src)).text()) : d.kind === 'import' ? withBridge(d.html) : await deckFromContent(d.kind === 'ai' ? d.js : liveContent(hooks.mode())); if (mine === loading) frame.srcdoc = html; } // the last one you tapped wins
+  catch (e) { if (mine === loading) toast('That deck didn’t open', 'Try it once more.'); }
 }
 async function decksAct(t, frame) {
-  const box = $('#decks');
+  const box = $('#decks'); if (t.dataset.act === 'full') return hooks.deckFull(); if (t.dataset.act === 'next') { box.classList.remove('open'); renderDeckBar(); return remakePanel(frame); }
   if (t.dataset.act === 'menu') { box.classList.toggle('open'); return renderDeckBar(); }
   box.classList.remove('open');
   if (t.dataset.act === 'mine') return hooks.myBoard();
-  if (t.dataset.act === 'give') { const d = [...BUILT, ...savedDecks()].find((x) => x.id === currentDeck); toast('Getting it ready', d.title); const ok = await saveFile(d.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() + '.html', await deckFile(d), 'text/html'); if (ok) toast('Saved', 'One file. It opens in any browser, also on a phone.'); return; }
+  if (t.dataset.act === 'give') { const d = [...BUILT, ...savedDecks()].find((x) => x.id === currentDeck); toast('Getting it ready', nameOf(d)); const ok = await saveFile(nameOf(d).replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() + '.html', await deckFile(d), 'text/html'); if (ok) toast('Saved', 'One file. It opens in any browser, also on a phone.'); return; }
   if (t.dataset.act === 'set') { const d = [...BUILT, ...savedDecks()].find((x) => x.id === currentDeck), names = [...new Set(Object.values(lsGet('deckSets', {})))]; return hooks.paper(`<header><b>Which set is it in?</b><button type="button" class="sx" data-w="no" aria-label="Close">×</button></header><p class="wp">Decks in one set stand together, such as a training for your team.</p><label>Set<input id="k-set" maxlength="30" autocomplete="off" list="k-sets" value="${esc(setOf(d.id))}" placeholder="Team training"></label><datalist id="k-sets">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><footer><button class="btn pri">Keep</button></footer>`, (el) => { putInSet(d.id, el.querySelector('#k-set').value); renderDeckBar(); }); }
   if (t.dataset.act === 'manage') return hooks.openSettings('board');
-  if (t.dataset.deck) return loadDeck(frame, t.dataset.deck);
+  if (t.dataset.deck) { renderDeckBar(); return t.dataset.deck === currentDeck ? undefined : loadDeck(frame, t.dataset.deck); }
   if (t.dataset.act === 'ai') {
     const el = $('#aideck'); el.innerHTML = `<h2>New deck with AI</h2><p class="dim">Describe what each board should show and how you'd draw it: what goes where, what connects to what, which stories are real. It's written in your whiteboard style by ${window.claude?.use ? 'Claude' : cfg().aiProvider === 'claude' ? 'Claude' : cfg().aiProvider === 'openrouter' ? 'your OpenRouter model' : 'your Gemini model'}.</p>
       <label>Deck title<input id="a-title" placeholder="e.g. Onboarding a new college"></label><label>Boards<textarea id="a-desc" rows="8" placeholder="Board 1: the problem, a principal on a call asking how it works…"></textarea></label>
@@ -180,7 +209,7 @@ async function decksAct(t, frame) {
   }
 }
 async function aiAct(t, frame) {
-  if (t.dataset.act === 'close') return closeAll();
+  if (t.dataset.act === 'close') { job = null; return closeAll(); } if (/^r-/.test(t.dataset.act)) return remakeAct(t, frame);
   if (t.dataset.act !== 'gen') return;
   const st = $('#a-status'); st.textContent = 'Writing your boards…'; t.disabled = true;
   try {
@@ -203,8 +232,8 @@ export function wirePanels(frame) {
   $('#block').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) blockAct(b); });
   $('#blueprint').addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b) bpAct(b); else if (e.target.id === 'blueprint') closeAll(); });
   $('#blueprint').addEventListener('change', (e) => { if (e.target.dataset.act === 'pin' && e.target.files[0]) pinFile(e.target.files[0]); });
-  $('#decks').addEventListener('click', (e) => { const b = e.target.closest('[data-deck],[data-act=ai],[data-act=menu],[data-act=manage],[data-act=mine],[data-act=give],[data-act=set]'); if (b) decksAct(b, frame); });
-  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#decks')) $('#decks').classList.remove('open'); });
+  $('#decks').addEventListener('click', (e) => { const b = e.target.closest('[data-deck],[data-act=ai],[data-act=menu],[data-act=manage],[data-act=mine],[data-act=give],[data-act=set],[data-act=next],[data-act=full]'); if (b) decksAct(b, frame); });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#decks')) $('#decks').classList.remove('open'); }); addEventListener('blur', () => $('#decks').classList.remove('open')); // a tap on the slide closes the list too
   $('#decks').addEventListener('change', (e) => { if (e.target.dataset.act === 'import' && e.target.files[0]) importDeck(e.target.files[0], frame); });
   $('#aideck').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) aiAct(b, frame); });
 }

@@ -243,16 +243,19 @@ body:not([data-level='3']) #modechip,body[data-level='1'] #dock :is([data-v=inbo
 .n{display:none!important}
 /* whiteboard deck */
 #deckframe{position:fixed;z-index:2;border:0;background:#fbfbf8;display:none;border-radius:2px}
-#deckframe.on{display:block}
+#deckframe.here{display:block;visibility:hidden;pointer-events:none}#deckframe.on{display:block;visibility:visible;pointer-events:auto}body.deckbig #deckframe{z-index:6;border-radius:0}body.deckbig #decks{z-index:7;bottom:12px}body.deckbig :is(#dock,#bar,#back,#rail){visibility:hidden}
 #decks{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:4;display:none}
 #decks.on{display:block}
+.dk-row{display:flex;gap:6px;align-items:center}.dk-row button{flex:none}.dk-new,.dk-full,.dk-vs{height:32px;border-radius:999px;border:1px solid rgba(255,255,255,.9);background:rgba(29,39,48,.86);color:#fff;font:700 13px 'Space Grotesk';cursor:pointer;padding:0 14px}.dk-full{width:36px;padding:0;display:grid;place-items:center}.dk-full svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}.dk-vs{display:flex;padding:2px;gap:2px;overflow:auto;max-width:200px;flex:none}.dk-vs button{border:0;border-radius:999px;background:none;color:#fff;font:inherit;padding:0 10px;height:26px;cursor:pointer;opacity:.75}.dk-vs .on{background:#c93f62;color:#fff;opacity:1}.dk-row button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#aideck .chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}#aideck .say{display:flex;gap:8px;align-items:flex-start}#aideck .say textarea{flex:1}.r-paste{margin-top:14px}.r-paste textarea{width:100%;box-sizing:border-box}.r-bar{height:5px;border-radius:3px;background:rgba(128,140,160,.25);margin:14px 0 6px;overflow:hidden}.r-bar i{display:block;height:100%;width:6%;border-radius:3px;background:#2a9f90;transition:width .4s}
 .dk-cur{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.9);background:rgba(29,39,48,.86);color:#fff;font:700 13px 'Space Grotesk';cursor:pointer}
 .dk-cur i{width:8px;height:8px;border-radius:50%;background:#e0607e}.dk-cur span{opacity:.7}
-.dk-menu{display:none;position:absolute;bottom:40px;left:50%;transform:translateX(-50%);min-width:240px;padding:6px;border-radius:14px;background:#fff;box-shadow:0 18px 50px rgba(20,30,40,.3)}
+.dk-menu{max-height:min(62vh,520px);overflow:auto;display:none;position:absolute;bottom:40px;left:50%;transform:translateX(-50%);min-width:240px;padding:6px;border-radius:14px;background:#fff;box-shadow:0 18px 50px rgba(20,30,40,.3)}
 #decks.open .dk-menu{display:block}
 .dk-menu button,.dk-menu label{display:flex;width:100%;align-items:center;gap:8px;text-align:left;border:0;background:transparent;padding:9px 12px;border-radius:9px;font:700 14px 'Space Grotesk';color:var(--ink);cursor:pointer;margin:0}
 .dk-menu button:hover,.dk-menu label:hover,.dk-menu button.on{background:#f0eee8}.dk-menu em{margin-left:auto;font:700 10px 'JetBrains Mono';font-style:normal;color:#e0607e}
 .dk-menu p{margin:8px 12px 2px;font:700 12px 'Space Grotesk';color:var(--ink2)}.dk-menu hr{border:0;border-top:1px solid rgba(0,0,0,.08);margin:4px 6px}
+@media(max-width:759px){#decks{bottom:calc(76px + env(safe-area-inset-bottom))}.dk-row button:not(.dk-vs button){height:40px}.dk-full{display:none}.dk-vs{height:40px;max-width:112px}.dk-vs button{height:34px}.dk-menu{bottom:48px}.dk-cur{max-width:42vw;overflow:hidden;white-space:nowrap}.dk-new{padding:0 11px}}
 @media(max-width:900px){#inbox .cols,#blueprint .bp-body{grid-template-columns:1fr}}
 @media(max-width:759px){
 .n{display:flex!important}.w{display:none!important}#dock .n{display:block!important}
