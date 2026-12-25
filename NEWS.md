@@ -1,5 +1,12 @@
 # What's new
 
+## 3.5
+- A memory light beside the restart button. The ring fills as memory does, and turns amber, then red. Tap it to see what fills it, biggest first
+- Naps, the way a Mac does it: a program you haven't used for a while runs on the economical cores and is the first to have its memory packed away. It stays open and wakes when you click it. Programs that are on the screen, playing, recording or working are left alone, and games are never touched. Turn it on in the memory card
+- Close a program, wake it, or say it should never nap, from the same card. Muri never closes anything by itself
+- If Windows' own memory squeezing was switched off, Muri says so and can turn it back on. Windows asks you first
+- While something covers the room, Muri hands its own memory back
+
 ## 3.4
 - Equations on the whiteboard, in your own marker hand. Tap the root sign, type LaTeX or just E_min = k_B T ln 2, and see it as you type. Fractions, roots, sums, integrals, Greek, matrices, brackets, kets and more
 - Writing that looks like an equation becomes one by itself, in text, on sticky notes and in decks. Inside a sentence, put $ on both sides of the maths

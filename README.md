@@ -46,6 +46,7 @@ There is more to find:
 - **Hold a file to look inside.** Works for pictures, PDFs, Word, Excel, CSV, code and folders. Let go and it drops back.
 - **Equations by hand.** Type LaTeX on the whiteboard, or a line such as `x^2 + 1`, and it is written in marker, in the board's own handwriting. The renderer is Muri's own (`room/eqn.js`, no library), and in decks it draws equations stroke by stroke.
 - **Search from anywhere.** `Ctrl+Alt+K` finds an app, a file or a project from any program. `Ctrl+Alt+N` saves a thought in two seconds.
+- **A memory light.** A ring in the top bar shows how full your memory is, and what fills it. Turn on naps, and programs you haven't used for a while rest until you click them. Muri never closes anything by itself. Windows only, and off until you turn it on.
 - **It adapts.** Today's three things come from what is due, what matters and what is moving. Now and then a letter asks one thing, with yes, no or not now. Nothing changes until you say yes.
 - **A library.** Your PDF and EPUB books stand on the shelf with their own covers. Open one and turn the pages. It keeps your place and the lines you mark.
 - **A sales ledger.** What you sell, the price, who it's for, how you say it, and the money that came in.
