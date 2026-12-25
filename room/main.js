@@ -11,6 +11,7 @@ import { initPanels, wirePanels, openInbox, renderInbox, openBlock, openBlueprin
 import { isDark, setLook as setTheme, onDark } from './dark.js';
 import { createGlide, notched } from './glide.js';
 import { initApps } from './apps.js';
+import { initMemory } from './memory.js';
 import { initSettings, openSettings, closeSettings, openPalette, closePalette } from './settings.js';
 import { initDesktop, openDesktop, closeDesktop, toggleDesktop, desktopFiles, isOpen as desktopOpen } from './desktop.js';
 import * as kv from './kv.js';
@@ -777,7 +778,7 @@ function saveThought(text) { // say it once: it finds the project, the day and w
 const work = createWork({ toast: (t, s, x) => toast(t, s, x), changed: (fl, light) => roomsChanged(fl, light), say: (t) => saveThought(t), visit: (id) => visit(id), mat: (id) => rollOut(id), newProject: () => newRoom() });
 function act(a) {
   const [k, x, y] = a; if (k === 'thought') return saveThought(x); if (k === 'left') return leftOff(); closePickup();
-  ({ remake: () => { setDeck(true, x); remakePanel(deckFrame, String(y || ''), String(x || ''), !!a[3]); }, dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), pet: () => (pet.here() || view === 'den' ? denGo(x || 'home') : openSettings('look')), work: () => work.open(x), apps: () => apps.open(), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
+  ({ memory: () => memory.open(), remake: () => { setDeck(true, x); remakePanel(deckFrame, String(y || ''), String(x || ''), !!a[3]); }, dark: () => setTheme(isDark() ? 'light' : 'dark'), film: () => makeFilm(x), pet: () => (pet.here() || view === 'den' ? denGo(x || 'home') : openSettings('look')), work: () => work.open(x), apps: () => apps.open(), book: () => openBookById(x), week: () => { ADAPT.sunday(new Date(), true); refresh(true).then(() => goTo('inbox')); }, 'today-add': () => { const r = P.room(x); if (r?.next) DAY.add(r.next, r.id); updateClock(); },
     'new-from': () => { const id = P.newId('r'), name = String(x).split(/[\\/]/).filter(Boolean).pop(); lsSet('newDirs', lsGet('newDirs', []).filter((f) => f !== x)); P.saveRoom({ id, floor: 'build', name: name.slice(0, 40), state: 'on', next: '', left: '', trail: [], links: [], bp: '', dir: x, kit: ['folder'], order: Date.now() }); roomsChanged('build', true); toast(name, 'It’s on the shelf', { label: 'Open it', fn: () => visit(id) }); }, go: () => goTo(x), visit: () => visit(x), thing: () => { if (view !== 'shelf') goTo('shelf'); openThing(x); }, board: () => { appHooks.myBoard(); wboard.open(x); }, round: startRound, new: () => newRoom(), mode: () => switchMode(x), focus: () => clock.set(50, 'Focus'), timer: () => { if (x) { clock.set(x); toast(x + '-minute timer', 'It’s on the bench clock.'); } else clock.stop(); }, block: () => appHooks.openBlockOf(x, y), plan: () => unrollPlan(x), settings: () => openSettings(x), mat: () => rollOut(x), rollup: rollUp, 'close-day': () => { if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); if (view === 'letter') goTo('bench'); setTimeout(() => closing.closeDay(), mats.state.id ? 1500 : 60); }, level: () => { if (x) { lsSet('level', Number(x)); setLevel(); if (view !== 'bench') goTo('bench'); return toast(LEVELS[x][0], LEVELS[x][1]); } if (mats.state.id) rollUp(); if (clock.running()) clock.stop(); setTimeout(() => { start.open(false); }, 60); }, tour: () => start.tour(level()), again: () => { try { sessionStorage.setItem('muri.quiet', '1'); } catch (e) { /* private window */ } location.reload(); }, today: () => { goTo('today'); setTimeout(writeToday, 900); }, box: () => { if (x) switchMode(x); goTo('bench'); setTimeout(() => editBox(x || mode), 900); }, checkup: async () => { goTo('tag'); if (APP?.checkup) await APP.checkup(true); }, look: () => setLook(x), updates: async () => { if (!APP?.updates) return; toast('Looking for a new version…'); const u = await APP.updates(true); if (!u.next) toast('You have the newest Muri', short(u.now)); } })[k]?.();
 }
 /* ---------- today's three, and what each of the four boxes holds ---------- */
@@ -810,6 +811,7 @@ initPanels({ ...appHooks, mode: () => mode });
 initSettings({ ...appHooks, act, mode: (m) => { if (MODES.includes(m)) switchMode(m); }, desktopFiles: () => desktopFiles() });
 initDesktop({ ...appHooks, mode: () => mode });
 const apps = initApps({ toast: (a, b) => toast(a, b) });
+const memory = initMemory({ btn: $('#mem'), toast: (a, b) => toast(a, b) });
 initSheet({ toast: appHooks.toast, mat: (id) => { closeSheet(true); rollOut(id); }, go: (v) => { closeSheet(true); goTo(v); }, visit: (id) => visit(id), plan: unrollPlan, book: (id) => openBookById(id), film: (id) => makeFilm(id), deck: (id) => setDeck(true, id), board: (id) => { closeSheet(true); wboard.open(id); setDeck(false); }, newBoard: (id, name) => ensureBoard('room-' + id, name), stick: (t) => wboard.addNote(t), changed: roomsChanged, newProject: () => newRoom(), thoughts: () => refresh(true), moved: (id) => { placeId = id; const r = P.room(id); if (houseUp) house.liftTo(r.floor); if (view === 'place') { if (house.cell(id)) goTo('place', { force: true }); else goTo('house'); } }, tourNext, look: (id) => lookThrough(id), thingsChanged: () => updateCases(), thingShown: (id) => pullCase(id),
   toBench: async (b) => { await saveBlock(b); closeSheet(true); if (mode !== b.mode) switchMode(b.mode); paintBlocks(); updateClock(); goTo('bench'); toast('On the bench', b.title); }, closed: (c) => { pullCase(null); round = null; if (view === 'place') { if (c.type === 'room') goTo('house'); } } });
 wirePanels(deckFrame);
@@ -1088,7 +1090,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
   if (n.length < 3) setTimeout(again, 900); else toast('The picture stopped', 'Your graphics driver keeps resetting. Restart Muri from its icon near the clock.');
 });
 hot?.snapshot?.(() => ({ view: ['place', 'plan', 'kick'].includes(view) ? PARENT[view] || 'house' : view, mode }));
-if (SHOT) window.__lab = { kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
+if (SHOT) window.__lab = { putAway: () => putAway(), memory, kick: () => kick(), clear, setLevel, goTo, switchMode, liftBlock, wboard, plan, caseObjs, projObjs, cones, shadows: () => shadowsDirty(), THREE, scene, camera, renderer, composer, renderPass, gtao, bloom, sun, hemi, winLight, frontFill, lampLight, M, room, bench, cork, murals, stool, tray, piles, stand, blockObjs, keyObjs, notebook: ledger.root, cup, crate, lamp, clock, clutter, wins, mats, focus, closing, radio, parcel, tag, letters, leaves, outside, glass, curtain, floor, lava, ball, rug, lightRoom, T, BX, BZ, Y, BTOP, BACK, RW, cur, rest: (v) => { resting = v; } };
 if (SHOT) window.__house = { apps, den, speak, film: () => desk, makeFilm, pet, petSays, library, reader, BOOKS, adaptTick, ADAPT, refresh: () => refresh(true), SUG, workBrief, suggest, work, SAY, saveThought, ledger, LEDGER, flip, act, wall, day, DAY, editBox, writeToday, setDeck, slide, slideOn: () => wbSurface.material.map === slide.t && !!slide.t, project: (v) => project(v), stand, keyObjs, mode: () => mode, start, wins, mats, focus, closing, radio, parcel, tag, letters, clock, house, plan, wboard, game, MU, lava, goTo, visit, P, store, state: () => ({ view, sc, cam: [cur.pos.x, cur.pos.y, cur.pos.z], glide: glide.state, tween: !!tween, anims: anims.length }) };
 
 /* ---------------- the check-up asks the room how it's doing, and can walk through it ---------------- */
@@ -1103,9 +1105,16 @@ window.muriHealth = Object.assign(() => { const gl = renderer.getContext(), x = 
   async wake() { const n = frames; updateClock(); tickLight(true); shadowsDirty(); await new Promise((r) => setTimeout(r, 500)); if (!resting && frames === n) throw new Error('no frame'); return 'ok'; },
 });
 
+/* ---------------- memory is short and something covers the room: the pictures leave the graphics card, and go back on the next frame ---------------- */
+function putAway() {
+  const seen = new Set(), keep = (t) => !t?.isTexture || t.isRenderTargetTexture || t.isVideoTexture || t.isDataTexture || !t.image || (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap && !t.image.width);
+  for (const sc3 of [scene, house.scene, library.scene, den.scene]) sc3?.traverse?.((o) => { for (const m of [o.material].flat()) if (m) for (const k in m) { const t = m[k]; if (t?.isTexture && !seen.has(t) && !keep(t)) { seen.add(t); t.dispose(); t.needsUpdate = true; } } });
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) t.dispose(); shadowsDirty(); return seen.size;
+}
+
 /* ---------------- desktop app (Muri for Windows) ---------------- */
 async function wireApp() {
-  APP.onRest?.((r) => { resting = !!r; if (!r) { clock.repaint(); clockTick(); kick(); } });
+  APP.onDeep?.(() => { if (resting) putAway(); }); APP.onRest?.((r) => { resting = !!r; if (!r) { clock.repaint(); clockTick(); kick(); } });
   document.body.classList.add('app');
   try { appCfg = await APP.getConfig(); } catch (e) { appCfg = {}; }
   if (APP.windows) {
