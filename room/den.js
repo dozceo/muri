@@ -104,7 +104,7 @@ export function createDen({ env, renderer, canvas, kick, shadows, reduced, wood,
     const g = S.game, el = ui.querySelector('.gm'); if (el) el.textContent = `${g.n} caught · ${Math.max(0, Math.ceil(g.end - S.t))} s`; if (S.t > g.end) return endCatch(); const hard = 1 + (S.t - g.t0) / 30; if (S.t > g.next) { g.next = S.t + 0.75 / hard; const s = FALL[Math.floor(Math.random() * 3)], o = mesh(new THREE.OctahedronGeometry(0.062), M(s[0], 0.3, { emissive: s[0], emissiveIntensity: 0.25 })); o.position.set((Math.random() - 0.5) * 2 * reach(), 1.75, 0.16); stage.parent.add(o); o.position.x += X('play'); g.l.push({ o, v: 0.45 * hard }); }
     g.l = g.l.filter((q) => { q.o.position.y -= (q.v + (1.7 - q.o.position.y) * 0.22) * dt; q.o.rotation.y += dt * 3; const dx = Math.abs(q.o.position.x - stage.position.x); if (q.o.position.y < 0.86 && q.o.position.y > 0.25 && dx < 0.27) { g.n++; VB.play('catch', g.n); mark('sparks', { x: 0.2, y: 1, w: 0.14, d: 0.6 }); q.o.removeFromParent(); return false; } if (q.o.position.y < 0.05) { q.o.removeFromParent(); return false; } return true; });
   }
-  const reach = () => Math.min(0.95, (goal('play').pos.z * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) * 0.78);
+  const reach = () => Math.min(0.95, Math.max(0.22, (goal('play').pos.z * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) * 0.95 - 0.22));
   function dance() { if (S.dance) return stopDance(); wake(); S.dance = { t0: S.t + 0.06, n: -1, stop: VB.beat(8) }; feel('excited'); chips(); } function stopDance() { S.dance?.stop(); S.dance = null; feel('happy'); chips(); }
   /* ---- ears ---- */
   function talk() {
