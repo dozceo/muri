@@ -27,16 +27,17 @@ if (!app.requestSingleInstanceLock()) { app.quit(); return; } // a second start 
 
 /* ---------- settings (%APPDATA%\Muri\config.json; the ingest key is encrypted with Windows DPAPI) ---------- */
 const CFG = path.join(app.getPath('userData'), 'config.json');
-const DEF = { desktopMode: true, startAtLogin: true, hotkey: 'Control+Alt+Space', findKey: 'Control+Alt+K', noteKey: 'Control+Alt+N', watchDownloads: true, hideOnLaunch: false, ingestKeyEnc: '', ingestUrl: '', shortcutMade: false, linePics: true, lookForUpdates: true, softGL: false };
+const KEYS = require('./keys.cjs');
+const DEF = { desktopMode: true, startAtLogin: true, hotkey: 'Control+Alt+Space', findKey: 'Control+Alt+K', noteKey: 'Control+Alt+N', watchDownloads: true, hideOnLaunch: false, ingestKeyEnc: '', ingestUrl: '', shortcutMade: false, linePics: true, lookForUpdates: true, softGL: false, ...KEYS.DEF, ...(require('./package.json').muri?.keys || {}) };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e) { /* first run */ }
 if (cfg.softGL) { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); } // no working graphics driver: draw the blueprint room on the processor
 const saveCfg = () => { try { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); } catch (e) { console.error(e); } };
 function ingestKey() { if (!cfg.ingestKeyEnc) return ''; try { return safeStorage.decryptString(Buffer.from(cfg.ingestKeyEnc, 'base64')); } catch (e) { return ''; } }
 const books = makeBooks({ cfg: () => cfg, save: () => saveCfg() });
-const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, briefDir: brief?.dir() || '', booksDir: books.dir(), hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
+const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, ...(IS_WIN ? Object.fromEntries(KEYS.ALL.map((k) => [k, cfg[k]])) : {}), keysState: keys?.state() || 'off', watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, briefDir: brief?.dir() || '', booksDir: books.dir(), hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
 
-let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, brief = null, quick = null, roomUp = false, desk = null; const waiting = [], started = { room: 0 };
+let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, brief = null, quick = null, roomUp = false, desk = null, keys = null, wantQuick = false, sayN = 0; const waiting = [], started = { room: 0 };
 
 /* ---------- desktop helper (PowerShell, kept running; see desk-helper.ps1) ---------- */
 let helper = null, helperBuf = '', helperQ = [], helperReady = null;
@@ -122,7 +123,7 @@ function setDesktopMode(on) {
 
 function registerHotkeys() {
   globalShortcut.unregisterAll(); const bad = [];
-  for (const [k, fn] of [[cfg.hotkey, toggle], [cfg.findKey, () => openQuick('find')], [cfg.noteKey, () => openQuick('note')]]) { if (!k) continue; try { if (!globalShortcut.register(k, fn)) bad.push(k + ' is taken by another app'); } catch (e) { bad.push(k + ' isn’t a valid shortcut'); } }
+  for (const [k, fn] of [[cfg.hotkey, toggle], [cfg.findKey, () => openQuick('find')], [cfg.noteKey, () => openQuick('note')], ...(keys?.shortcuts() || [])]) { if (!k) continue; try { if (!globalShortcut.register(k, fn)) bad.push(k + ' is taken by another app'); } catch (e) { bad.push(k + ' isn’t a valid shortcut'); } }
   hotkeyError = bad.length ? bad.join('. ') + '.' : '';
 }
 
@@ -135,11 +136,15 @@ function makeQuick() {
   quick.on('close', (e) => { if (!quitting) { e.preventDefault(); hideQuick(); } }); guard(quick);
 }
 function openQuick(mode) {
-  if (!quick) makeQuick(); if (quick.isVisible() && quickMode === mode) return hideQuick(); quickMode = mode;
-  const show = () => { const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; quick.setBounds({ x: Math.round(d.x + (d.width - QW) / 2), y: Math.round(d.y + d.height * 0.16), width: QW, height: Math.min(560, d.height - 80) }); quick.webContents.send('quick:open', mode); quick.show(); quick.focus(); };
+  if (!quick) makeQuick(); if (quick.isVisible() && quickMode === mode) return hideQuick(); quickMode = mode; wantQuick = true;
+  const show = () => { if (!wantQuick || !quick) return; const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; quick.setBounds({ x: Math.round(d.x + (d.width - QW) / 2), y: Math.round(d.y + d.height * 0.16), width: QW, height: Math.min(560, d.height - 80) }); quick.webContents.send('quick:open', mode); quick.show(); quick.focus(); };
   if (quick.webContents.isLoading()) quick.webContents.once('did-finish-load', show); else show();
 }
-function hideQuick() { if (quick && quick.isVisible()) quick.hide(); }
+function hideQuick() { wantQuick = false; sayN++; if (quick && quick.isVisible()) quick.hide(); }
+async function say() { if (!IS_WIN) return { ok: false }; if (!quick || !quick.isVisible()) { openQuick('note'); const n = ++sayN; await new Promise((r) => setTimeout(r, 420)); if (n !== sayN || !quick?.isVisible()) return { ok: false }; } const r = await ask('dictate'); return { ok: r === 'ok' }; }
+// what the Windows key and the Copilot key can do
+const goIn = (a) => { hideQuick(); setTimeout(bringForward, 60); toRoom({ cmd: 'act', act: a }); };
+const KEY_DOES = { find: () => openQuick('find'), note: () => openQuick('note'), say: () => { const open = quick?.isVisible(); hideQuick(); if (!open || quickMode !== 'note') say(); }, apps: () => goIn(['apps']), room: () => { hideQuick(); setTimeout(toggle, 40); }, pet: () => goIn(['pet']), claude: () => { hideQuick(); openTarget('https://claude.ai/new'); } };
 function toRoom(d) { if (roomUp) send('room:cmd', d); else { waiting.push(d); if (waiting.length > 50) waiting.shift(); } }
 function guard(w) { // pages inside Muri never navigate away or open windows by themselves
   w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -350,8 +355,8 @@ handle('room:getConfig', () => publicCfg());
 handle('room:setConfig', (p = {}) => {
   if ('startAtLogin' in p) { cfg.startAtLogin = !!p.startAtLogin; applyLogin(); }
   if ('hideOnLaunch' in p) cfg.hideOnLaunch = !!p.hideOnLaunch;
-  let keys = false; for (const k of ['hotkey', 'findKey', 'noteKey']) if (typeof p[k] === 'string' && p[k].trim() && p[k] !== cfg[k]) { cfg[k] = p[k].trim().slice(0, 60); keys = true; }
-  if (keys) { registerHotkeys(); makeTray(); }
+  let ch = keys?.set(p) || false; if (ch) keys.apply(); for (const k of ['hotkey', 'findKey', 'noteKey']) if (typeof p[k] === 'string' && p[k].trim() && p[k] !== cfg[k]) { cfg[k] = p[k].trim().slice(0, 60); ch = true; }
+  if (ch) { registerHotkeys(); makeTray(); }
   if ('linePics' in p) cfg.linePics = !!p.linePics; if ('lookForUpdates' in p) cfg.lookForUpdates = !!p.lookForUpdates;
   if ('watchDownloads' in p) { cfg.watchDownloads = !!p.watchDownloads; watchDownloads(); }
   if (typeof p.ingestKey === 'string' && p.ingestKey) cfg.ingestKeyEnc = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(p.ingestKey.slice(0, 200)).toString('base64') : '';
@@ -420,7 +425,7 @@ handle('pc:openWith', (tool, d) => pc.openWith(String(tool), d));
 handle('pc:pickFolder', (from) => pc.pickFolder(typeof from === 'string' ? from : ''));
 handle('pc:show', (p) => { if (typeof p === 'string' && path.isAbsolute(p) && fs.existsSync(p)) { shell.showItemInFolder(p); return { ok: true }; } return { ok: false, error: 'Not found' }; });
 handle('pc:rebuild', () => { pc.rebuild(); return { ok: true }; });
-handle('room:dictate', async () => { if (!IS_WIN) return { ok: false }; if (!quick || !quick.isVisible()) { openQuick('note'); await new Promise((r) => setTimeout(r, 420)); } const r = await ask('dictate'); return { ok: r === 'ok' }; }); // Windows voice typing writes into the small window
+handle('room:dictate', () => say()); // Windows voice typing writes into the small window
 handle('room:quick', (mode) => { openQuick(mode === 'note' ? 'note' : 'find'); return { ok: true }; });
 handle('room:do', (d) => { if (!d || typeof d !== 'object') return { ok: false }; const quiet = d.cmd === 'thought' || (d.cmd === 'act' && Array.isArray(d.act) && d.act[0] === 'timer'); if (!quiet) { hideQuick(); setTimeout(bringForward, 60); } toRoom(JSON.parse(JSON.stringify(d))); return { ok: true }; });
 // the laptop: your windows, volume, health, a look in a file, new versions (desk.cjs)
@@ -485,9 +490,13 @@ app.whenReady().then(() => {
   brief = makeBrief({ cfg: () => cfg, save: saveCfg, send, data: app.getPath('userData') }); brief.start();
   desk = makeDesk({ app, ask, win: () => (win && !win.isDestroyed() ? win : null), hwnd, send, cfg, saveCfg, isAttached: () => attached, reattach: attach, isResting: () => resting, shortcuts, pc: () => pc, iconFor, quit: () => { quitting = true; app.quit(); }, IS_WIN, PKG, started });
   if (cfg.updated && cfg.tries > 2 && desk.goBack().ok) return;
+  keys = KEYS({ cfg, calm: hideQuick, run: (k) => KEY_DOES[k]?.(), tell: () => { // once, so nobody wonders where Start went
+    if (keys.state() === 'error') return toRoom({ cmd: 'toast', t: 'The Windows key works as before', s: 'Muri couldn’t watch it on this computer.' });
+    if (cfg.keysTold) return; cfg.keysTold = true; saveCfg(); toRoom({ cmd: 'toast', t: 'Your Windows and Copilot keys open Muri now', s: 'Ctrl+Esc still opens Start. Change it in Settings, Windows app.' });
+  } }); keys.apply(); for (const e of ['resume', 'unlock-screen']) require('electron').powerMonitor.on(e, () => keys.again());
   createWindow(); registerHotkeys(); applyLogin(); makeShortcut(); makeTray(); watchDownloads(); watchDesktop(); setTimeout(() => { pc.start(); makeQuick(); desk.start(); if (process.argv.includes('--check-up')) setTimeout(() => desk.walk(), 9000); }, 4000); // after the room is up
   screen.on('display-metrics-changed', refit); screen.on('display-added', refit); screen.on('display-removed', refit);
 });
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); pc?.stop(); desk?.stop(); if (helper) { try { helper.stdin.write('quit\n'); } catch (e) { /* gone */ } } });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); keys?.stop(); pc?.stop(); desk?.stop(); if (helper) { try { helper.stdin.write('quit\n'); } catch (e) { /* gone */ } } });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });

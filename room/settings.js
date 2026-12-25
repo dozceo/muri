@@ -139,6 +139,7 @@ x-bench-key: &lt;BENCH_INGEST_KEY&gt;
       <div class="grp">${check('<b>Use the room as my desktop</b> · it sits where your desktop icons were, stays on Win+D and has no taskbar button. Your Desktop files are in the Desktop drawer (D).', 'x-desk', a.desktopMode)}
       <p class="dim">${a.desktopMode ? (a.attached ? 'The room is your desktop now.' : 'The room couldn’t join the Windows desktop, so it’s running as a window.') : 'The room runs as a normal window.'} Ctrl+Alt+Space works like Win+D: it shows the room, press again to bring your windows back.</p></div>
       <div class="grp">${check('Start with Windows', 'x-login', a.startAtLogin)}<div class="row3">${field('Show the room', 'x-hotkey', a.hotkey || 'Control+Alt+Space')}${field('Find anything', 'x-find', a.findKey || 'Control+Alt+K')}${field('Save a thought', 'x-note', a.noteKey || 'Control+Alt+N')}</div><p class="dim">These work in every program. ${a.indexed ? Number(a.indexed).toLocaleString() + ' files and folders are in the search.' : 'The file list is being read for the first time.'} <button class="lnk" data-act="reindex">Read it again</button></p>
+      ${a.winKey ? `<h3>The Windows key and the Copilot key</h3><div class="row3 two">${keyPick('Windows key', 'k-win', a.winKey, 1)}${keyPick('Pressed twice', 'k-win2', a.winTwice)}${keyPick('Copilot key', 'k-cop', a.copilotKey, 1)}${keyPick('Pressed twice', 'k-cop2', a.copilotTwice)}</div><p class="dim">${a.keysState === 'error' ? 'Muri couldn’t watch the keys on this computer, so they work as before. An antivirus program can cause this.' : 'Win+E, Win+Shift+S and the others stay as they are. Ctrl+Esc opens Start.'} The second press only counts when the key opens Muri.</p>` : ''}
       ${check('Send the room back when I open an app from it', 'x-hide', a.hideOnLaunch)}
       ${check('Pictures of my open windows in the box. They stay in memory on this laptop.', 'x-pics', a.linePics)}${check('Look for a new Muri once a day', 'x-up', a.lookForUpdates)}
       <div class="acts"><button class="btn pri" data-act="save-app">Save</button><button class="btn" data-act="do-checkup">Check-up</button><button class="btn" data-act="app-folder">Open the data folder</button><button class="btn" data-act="app-quit">Quit the app</button></div></div>`;
@@ -150,6 +151,8 @@ x-bench-key: &lt;BENCH_INGEST_KEY&gt;
   },
 };
 
+const KEY_DOES = [['windows', 'As Windows does it'], ['find', 'Search'], ['apps', 'All my apps'], ['room', 'The room, and back'], ['note', 'Save a thought'], ['say', 'Say a thought'], ['pet', 'My companion'], ['claude', 'Claude'], ['nothing', 'Nothing']];
+const keyPick = (l, id, now, own) => `<label>${l}<select id="${id}">${KEY_DOES.filter(([k]) => own || k !== 'windows').map(([k, n]) => `<option value="${k}"${k === now ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
 async function act(t) {
   const a = t.dataset.act; const v = (id) => $('#' + id)?.value ?? ''; const c = (id) => !!$('#' + id)?.checked;
   const lines = (id) => v(id).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 6);
@@ -206,7 +209,7 @@ async function act(t) {
       savePerf(p); H.perfChanged(); return done('Performance applied');
     }
     if (a === 'reindex') { APP.rebuildIndex(); return H.toast('Reading your files', 'New ones show up in a minute.'); }
-    if (a === 'save-app') { const r = await H.setAppCfg({ desktopMode: c('x-desk'), startAtLogin: c('x-login'), hotkey: v('x-hotkey').trim() || 'Control+Alt+Space', findKey: v('x-find').trim() || 'Control+Alt+K', noteKey: v('x-note').trim() || 'Control+Alt+N', hideOnLaunch: c('x-hide'), linePics: c('x-pics'), lookForUpdates: c('x-up') }); render(); return r?.hotkeyError ? done('Hotkey not available', r.hotkeyError) : done('Saved'); }
+    if (a === 'save-app') { const r = await H.setAppCfg({ desktopMode: c('x-desk'), startAtLogin: c('x-login'), hotkey: v('x-hotkey').trim() || 'Control+Alt+Space', findKey: v('x-find').trim() || 'Control+Alt+K', noteKey: v('x-note').trim() || 'Control+Alt+N', hideOnLaunch: c('x-hide'), linePics: c('x-pics'), lookForUpdates: c('x-up'), ...($('#k-win') ? { winKey: v('k-win'), winTwice: v('k-win2'), copilotKey: v('k-cop'), copilotTwice: v('k-cop2') } : {}) }); render(); return r?.hotkeyError ? done('Hotkey not available', r.hotkeyError) : done('Saved'); }
     if (a === 'do-checkup') { closeSettings(); return H.act(['checkup']); }
     if (a === 'app-folder') return APP?.openDataFolder();
     if (a === 'app-quit') return APP?.quit();

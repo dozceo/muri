@@ -97,6 +97,7 @@ npx serve room
 | --- | --- |
 | `Ctrl+Alt+Space` | Show the room, and press again for your windows |
 | `Ctrl+Alt+K` | Find an app, file or project from any program |
+| `Windows` or `Copilot`, once or twice | What you choose in Settings, Windows app. Off until you do |
 | `Ctrl+Alt+N` | Save a thought from any program |
 | `1` to `5` | Room, shelf, wall, bench, board |
 | Arrow keys or two-finger swipe | Walk along the wall, or step in and out |
