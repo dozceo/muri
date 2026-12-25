@@ -11,7 +11,7 @@ function read(line) {
   return { total: n[0], free: n[1], limit: n[2], limitFree: n[3], packed: n[4], hears: n[5] === 1, squeezes: n[6], apps: rest.split(';').filter(Boolean).map((x) => { const p = x.split(','); return { key: text(p[0]), n: +p[1], mb: +p[2], cpu: +p[3], io: +p[4], wins: +p[5], seen: p[6] === '1', sound: p[7] === '1', nap: p[8] === '1', idle: +p[9], path: text(p[10]), title: text(p[11]), me: p[13] === '1' }; }) };
 }
 const levelOf = (m) => { const f = m.free / m.total, l = m.limitFree / m.limit; return f < 0.08 || l < 0.06 ? 2 : f < 0.16 || l < 0.12 ? 1 : 0; };
-const nameOf = (a) => (/^vmmem/i.test(a.key) ? 'Linux inside Windows' : /^(msmpeng|mssense)/i.test(a.key) ? 'Windows Defender' : a.key === 'svchost.exe' ? 'Windows services' : (a.title || '').replace(/\s*\((?:tm|r)\)|[®™]/gi, '').trim() || a.key.replace(/\.exe$/i, ''));
+const nameOf = (a) => (/^vmmemwsl/i.test(a.key) ? 'Linux (WSL)' : /^vmmem/i.test(a.key) ? 'A Linux machine, usually Claude’s' : /^(msmpeng|mssense)/i.test(a.key) ? 'Windows Defender' : a.key === 'svchost.exe' ? 'Windows services' : (a.title || '').replace(/\s*\((?:tm|r)\)|[®™]/gi, '').trim() || a.key.replace(/\.exe$/i, ''));
 const system = (a) => !a.path || /^[a-z]:\\windows\\/i.test(a.path);
 const mayNap = (a, never = []) => a.wins > 0 && !a.me && !system(a) && !LEAVE.test(a.key) && !GAMES.test(a.path) && !never.includes(a.key);
 
@@ -62,12 +62,13 @@ module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor,
     if (what === 'close') { if (a.me || system(a)) return state(); const r = await ask('shut ' + b64(key)); await new Promise((s) => setTimeout(s, 1200)); return { ...(await look()), did: { ok: r.startsWith('ok'), error: 'It didn’t answer.' } }; }
     return state();
   }
-  // Windows asks for permission itself. Turns on the service and the squeezing, and nothing else
-  function squeeze() {
-    const code = "$ErrorActionPreference='Stop'; try { Set-Service SysMain -StartupType Automatic; Start-Service SysMain; Enable-MMAgent -MemoryCompression; exit 0 } catch { exit 3 }", e = Buffer.from(code, 'utf16le').toString('base64');
+  // Windows asks for permission itself, every time
+  function elevate(code) {
+    const e = Buffer.from("$ErrorActionPreference='Stop'; " + code, 'utf16le').toString('base64');
     return new Promise((res) => { const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile -EncodedCommand ${e}'; exit $p.ExitCode } catch { exit 5 }`], { windowsHide: true, stdio: 'ignore' }); p.on('error', () => res({ ok: false, error: 'Windows couldn’t start it.' })); p.on('exit', (c) => res(c === 0 ? { ok: true } : { ok: false, error: c === 5 ? 'Windows needs your Yes for this.' : 'Windows didn’t accept it.' })); });
   }
+  const squeeze = () => elevate('try { Set-Service SysMain -StartupType Automatic; Start-Service SysMain; Enable-MMAgent -MemoryCompression; exit 0 } catch { exit 3 }');
   async function start() { try { const s = fs.readFileSync(FILE, 'utf8').trim(); if (/^[\d:,]+$/.test(s)) await ask('putright ' + s); fs.rmSync(FILE, { force: true }); } catch (e) { /* nothing was left napping */ } await look().catch(() => {}); beat(); }
-  return { start, look, act, state, raw: () => now?.apps || [], squeezes: () => now?.squeezes, nameOf, system, GAMES, iconOf: async (f) => { try { return (await iconFor(f)) || ''; } catch (e) { return ''; } }, stop: () => { stopped = true; clearTimeout(timer); try { fs.rmSync(FILE, { force: true }); } catch (e) { /* no file */ } } };
+  return { start, look, act, state, elevate, raw: () => now?.apps || [], squeezes: () => now?.squeezes, nameOf, system, GAMES, iconOf: async (f) => { try { return (await iconFor(f)) || ''; } catch (e) { return ''; } }, stop: () => { stopped = true; clearTimeout(timer); try { fs.rmSync(FILE, { force: true }); } catch (e) { /* no file */ } } };
 };
 Object.assign(module.exports, { read, levelOf, nameOf, mayNap });

@@ -30,9 +30,9 @@ export function initMemory({ btn, toast }) {
   }
   let steps = false;
   function scanView() {
-    if (!rep) return `<div class="mh"><button data-a="back" aria-label="Back">‹</button><h2>Scanning…</h2></div><p>Looking at everything that runs and starts.</p>`; const n = rep.groups.reduce((a, g) => a + g.items.filter((i) => i.act).length, 0);
+    if (!rep) return `<div class="mh"><button data-a="back" aria-label="Back">‹</button><h2>Scanning…</h2></div><p>Looking at everything that runs and starts.</p>`; const n = rep.groups.reduce((a, g) => a + g.items.filter((i) => i.act || i.left).length, 0);
     return `<div class="mh"><button data-a="back" aria-label="Back">‹</button><h2>${n ? `${n} ${n === 1 ? 'thing' : 'things'} to look at` : 'Nothing to clean up'}</h2></div><p>${rep.seen} tasks checked${rep.mb > 50 ? `. The running ones hold ${gb(rep.mb)}` : ''}. Nothing changes until you tap.</p>`
-      + rep.groups.map((g) => `<h3>${esc(g.t)}</h3>${g.s ? `<p>${esc(g.s)}</p>` : ''}<ul>${g.items.map((i) => `<li class="mi">${i.icon ? `<img src="${esc(i.icon)}" alt="">` : `<i>${esc(i.name[0]?.toUpperCase() || '')}</i>`}<b>${esc(i.name)}${i.mb ? `<em>${gb(i.mb)}</em>` : ''}${i.why ? `<small>${esc(i.why)}</small>` : ''}</b>${i.act ? `<div class="mg"><button data-a="fix" data-i="${esc(i.id)}" class="${sure === i.id ? 'pri' : ''}" ${wait === i.id ? 'disabled' : ''}>${wait === i.id ? 'One moment…' : sure === i.id ? 'Tap again to ' + esc(i.b[0].toLowerCase() + i.b.slice(1)) : esc(i.b)}</button><button data-a="keep" data-i="${esc(i.id)}">Leave it</button></div>` : ''}</li>`).join('')}</ul>`).join('')
+      + rep.groups.map((g) => `<h3>${esc(g.t)}</h3>${g.s ? `<p>${esc(g.s)}</p>` : ''}<ul>${g.items.map((i) => `<li class="mi">${i.icon ? `<img src="${esc(i.icon)}" alt="">` : `<i>${esc(i.name[0]?.toUpperCase() || '')}</i>`}<b>${esc(i.name)}${i.mb ? `<em>${gb(i.mb)}</em>` : ''}${i.why ? `<small>${esc(i.why)}</small>` : ''}</b>${i.act ? `<div class="mg"><button data-a="fix" data-i="${esc(i.id)}" class="${sure === i.id ? 'pri' : ''}" ${wait === i.id ? 'disabled' : ''}>${wait === i.id ? 'One moment…' : sure === i.id ? 'Tap again to ' + esc(i.b[0].toLowerCase() + i.b.slice(1)) : esc(i.b)}</button><button data-a="keep" data-i="${esc(i.id)}">Leave it</button></div>` : i.left ? `<div class="mg"><button data-a="keep" data-i="${esc(i.id)}">Leave it</button></div>` : ''}</li>`).join('')}</ul>${g.all ? `<button class="mk" data-a="all-of" data-w="${g.all.act}" data-k2="${g.all.key}" ${wait === 'svc' ? 'disabled' : ''}>${wait === 'svc' ? 'Waiting for Windows…' : esc(g.all.b)}</button>` : ''}`).join('')
       + `<div class="mf"><button class="lnk" data-a="scan">Scan again</button><button class="lnk" data-a="unkeep">Show what I left</button></div>`;
   }
   function render() {
@@ -63,6 +63,7 @@ export function initMemory({ btn, toast }) {
     e.stopPropagation(); const r = e.target.closest('.mr'), b = e.target.closest('[data-a]'), a = b?.dataset.a;
     if (r) { pick = pick === r.dataset.k ? '' : r.dataset.k; sure = ''; return render(); } if (!a) return; if (a === 'go') return modeGo(b.dataset.m); if (a === 'scan') return scan(); if (a === 'back') { view = 'now'; sure = ''; return render(); } if (a === 'unkeep') return scan('unkeep'); if (a === 'keep') return scan('keep', b.dataset.i);
     if (a === 'fix') { const i = rep?.groups.flatMap((g) => g.items).find((x) => x.id === b.dataset.i); if (!i) return; if (['end', 'shut', 'wsl'].includes(i.act) && sure !== i.id) { sure = i.id; return render(); } sure = ''; wait = i.id; render(); return scan(i.act, i.key || ''); }
+    if (a === 'all-of') { wait = 'svc'; render(); return scan(b.dataset.w, b.dataset.k2); }
     if (a === 'all') { all = !all; return render(); }
     if (a === 'close' && sure !== pick) { sure = pick; return render(); } sure = ''; go(a, a === 'squeeze' ? '' : pick);
   });

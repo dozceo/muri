@@ -248,6 +248,7 @@ while ($true) {
       'prefer' { Use-Pow; $r = [MuriPower]::Prefer((Text64 $p[2]), [int]$p[1]) }
       'prefs' { Use-Pow; $r = [MuriPower]::Prefs($p[1]) }
       'starts' { Use-Pow; $r = [MuriPower]::Starts() }
+      'services' { Use-Pow; $r = [MuriPower]::Services() }
       'start' { Use-Pow; $r = [MuriPower]::Start($p[1], (Text64 $p[3]), $p[2] -eq '1') }
       'pack' { Use-Mem; $r = [MuriMem]::Pack($p[1]) }
     }

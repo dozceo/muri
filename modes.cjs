@@ -14,16 +14,27 @@ const KNOWN = [
   [/^(adobeipcbroker|ccxprocess|creative cloud|creative cloud helper|coresync|acrotray|adobecollabsync|adobenotificationclient|adobe desktop service)\.exe$/i, 'Adobe’s helper. Only needed while you use Adobe', true],
   [/^(monect.*|pcremote.*|remoteserverwin|teamviewer.*|anydesk|rustdesk|parsecd)\.exe$/i, 'Lets another device control this computer. End it unless you’re using that now', true],
   [/^(qbittorrent|utorrent|bittorrent|transmission-qt|webtorrent.*)\.exe$/i, 'Downloads and shares files in the background', true],
-  [/^(discord|slack|ms-teams|teams|whatsapp|whatsapp\.root|telegram|zoom|skype)\.exe$/i, 'Chat. No messages from it until you open it again', true],
+  [/^(discord|slack|ms-teams|teams|whatsapp|whatsapp\.root|telegram|zoom|skype|olk|chatgpt)\.exe$/i, 'Mail or chat. Nothing new from it until you open it again', true],
+  [/^(omen.*|hp\.omen.*|lightstudio.*)\.exe$/i, 'The laptop maker’s gaming panel. Fan and light choices you made in it may wait until you open it', true],
+  [/^(smart ?widgets?.*|widgetsplatformruntime|widgetservice)\.exe$/i, 'Desktop widgets', true],
+  [/^(emp_ud.*)\.exe$/i, 'For an Epson projector on a USB cable', true],
+  [/^(snippingtool)\.exe$/i, 'Snipping Tool, still waiting after a screenshot', true],
   [/^(spotify|itunes|itunestray|applemusic)\.exe$/i, 'Music, without a window', true],
   [/^(widgets|phoneexperiencehost|crossdeviceservice|copilot|yourphone)\.exe$/i, 'A Windows extra: widgets, Phone Link or Copilot', true],
-  [/^(msedge|chrome|brave|opera|vivaldi)\.exe$/i, 'A browser that kept running after you closed it', true],
+  [/^(msedge|chrome|brave|opera|vivaldi|duckduckgo)\.exe$/i, 'A browser that runs in the background without a window', true],
   [/^(docker desktop|com\.docker\.backend|com\.docker\.build)\.exe$/i, 'Docker. Its containers stop too', true],
   [/^(ollama|ollama app|lm studio)\.exe$/i, 'A local AI model. It loads again when you ask it something', true],
   [/^(onedrive|googledrivefs|dropbox)\.exe$/i, 'Keeps your files in sync. That pauses until you open it again', true],
   [/^(nvidia overlay|nvidia share|nvidia app)\.exe$/i, 'NVIDIA’s recording overlay', true],
   [/^(node|bun|deno|python|pythonw|java|javaw)\.exe$/i, 'A script or local site you or a tool started. Stop it where you started it', false],
 ];
+// services from the laptop maker and from programs, that start with Windows whether you use them or not
+const EXTRA = [
+  [/[\\/](apphelpercap|sysinfocap|networkcap|diagscap)\.exe/i, 'HP’s support helper. HP Support Assistant works less well without it'],
+  [/touchpointanalytics|hpinsights|insightsanalytics/i, 'Sends HP information about how the laptop is used'], [/hpprintscandoctor/i, 'Printer repair tool'],
+  [/monect/i, 'Lets a phone control this computer'], [/xtuservice/i, 'Intel’s overclocking tool'], [/emp_ud/i, 'For an Epson projector on a USB cable'],
+  [/armsvc|adobeupdateservice|googleupdater?\.exe|edgeupdate|braveupdate/i, 'Looks for updates'], [/eabackgroundservice|epiconlineservices|steamservice|galaxy.*service/i, 'Game launcher'], [/teamviewer_service|anydesk|rustdesk/i, 'Lets another device control this computer'],
+]; // never here: keys, touchpad, sound, graphics, network and security. Those services stay
 const THREE_D = /^(blender|resolve|unity|unrealeditor|godot.*|cinema 4d|maya|3dsmax|houdini.*|obs64|premiere.*|afterfx.*|photoshop|solidworks|sldworks|matlab|ltspice)\.exe$/i; // these want the big chip
 const known = (k) => KNOWN.find(([re]) => re.test(k));
 // what each mode asks for, built on how the laptop was
@@ -33,7 +44,9 @@ function target(mode, was, now) {
   return { ...was, plan: BALANCED, overlay: ECO, hz: now.calm, boostAC: 0, boostDC: 0, saver: 100 };
 }
 
-module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSettings, runWsl, own = '\n', later = setTimeout }) => {
+const storeName = (n) => { const [pub, ...r] = n.split('\\')[0].split('_')[0].split('.'), rest = r.join(' '); return (/\d|^Microsoft/i.test(pub) || !pub ? rest || pub : rest.toLowerCase().includes(pub.toLowerCase()) ? rest : (pub + ' ' + rest).trim()).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^Duck Duck Go/, 'DuckDuckGo'); }; // a Store program's name, from its package
+
+module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSettings, runWsl, elevate, own = '\n', later = setTimeout }) => {
   let p = null, busy = false, report = null, timer = null, changedAt = 0, stopped = false, unsaved = 0; const kept = () => cfg.scanKeep || [];
   const mode = () => cfg.mode || 'day', side = (x) => (x.ac ? 'ac' : 'dc');
   async function look() { const r = read(await ask('power')); if (r) { p = r; learn(); } return p; }
@@ -72,6 +85,7 @@ module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSetting
   const tell = () => send('room:modes', state());
 
   /* ---------- the scan ---------- */
+  const extras = async () => { const l = String(await ask('services')); if (l === '-' || l.startsWith('error')) return []; return l.split(';').map((x) => x.split(',').map(text)).map(([n, d, f]) => ({ n, d, why: EXTRA.find(([re]) => re.test(f))?.[1] })).filter((x) => x.why && /^[\w .()\-]{1,120}$/.test(x.n)); };
   async function scan() {
     const t0 = Date.now(), [, chipLine, startLine, now] = [await memory.look(), await ask('chip'), await ask('starts'), await look()]; const apps = memory.raw(), G = [], group = (t, s, items) => { items = items.filter((i) => !kept().includes(i.id)); if (items.length) G.push({ t, s, items }); };
     const tidy = (a) => ({ name: memory.nameOf(a), icon: '', path: a.path });
@@ -82,7 +96,10 @@ module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSetting
     // behind the scenes, without a window
     const sys = (a) => memory.system(a) || a.me; group('Running without a window', 'You may not need these right now', apps.filter((a) => !a.wins && !sys(a) && !a.sound && a.mb >= 15 && known(a.key)).sort((x, y) => y.mb - x.mb).map((a) => { const [, why, end] = known(a.key); return { id: 'end:' + a.key, ...tidy(a), why, mb: a.mb, act: end ? 'end' : '', key: a.key, b: 'End it' }; }));
     group('Open, but not used for a while', '', apps.filter((a) => a.wins && !sys(a) && !a.seen && !a.sound && !a.busy && a.idle > 3600 && a.mb > 250).map((a) => ({ id: 'shut:' + a.key, ...tidy(a), why: `Last used ${Math.round(a.idle / 3600)} h ago`, mb: a.mb, act: 'shut', key: a.key, b: 'Close it' })));
-    const wsl = apps.find((a) => /^vmmem(wsl)?(\.exe)?$/i.test(a.key)); if (wsl && wsl.mb > 200) group('Linux inside Windows', '', [{ id: 'wsl', name: 'WSL is running', why: 'Everything open in Linux stops. It starts again when you need it', mb: wsl.mb, act: 'wsl', b: 'Shut it down' }]);
+    const wsl = apps.find((a) => /^vmmemwsl(\.exe)?$/i.test(a.key)), vm = apps.find((a) => /^vmmem(\.exe)?$/i.test(a.key)); if (vm && vm.mb > 200) group('A hidden Linux machine', '', [{ id: 'vm', name: 'Vmmem', why: 'Usually the workspace of the Claude app. Quit Claude from its tray icon and open it again to get this back', mb: vm.mb, act: '' }]);
+    const sv = await extras(); if (sv.length) { group('Helpers that start with Windows', 'They would then start only when something asks for them. Windows asks you once', sv.map((x) => ({ id: 'svc:' + x.n, name: x.d, why: x.why, act: '', left: true }))); const g = G[G.length - 1]; if (g?.items[0]?.id.startsWith('svc:')) g.all = { act: 'svc', key: 'off', b: g.items.length > 1 ? `Rest all ${g.items.length}` : 'Rest it' }; }
+    if (cfg.rested?.length) G.push({ t: 'Resting now', s: `${cfg.rested.length} ${cfg.rested.length === 1 ? 'helper starts' : 'helpers start'} only when needed`, items: [], all: { act: 'svc', key: 'on', b: 'Put them back' } });
+    if (wsl && wsl.mb > 200) group('Linux inside Windows', '', [{ id: 'wsl', name: 'WSL is running', why: 'Everything open in Linux stops. It starts again when you need it', mb: wsl.mb, act: 'wsl', b: 'Shut it down' }]);
     // who keeps the big graphics chip awake
     const [chip = '', used = ''] = String(chipLine).startsWith('error') ? [] : String(chipLine).split('|'), only = / \(only\)$/.test(chip), short = /nvidia/i.test(chip) ? 'NVIDIA' : 'big graphics';
     if (used && !only) {
@@ -92,7 +109,7 @@ module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSetting
     }
     if (startLine && startLine !== '-' && !String(startLine).startsWith('error')) {
       const st = String(startLine).split(';').map((x) => x.split(',')).map(([w, on, mine, n, c]) => ({ w, on: on === '1', mine: mine === '1', n: text(n), c: text(c) })).filter((x) => x.on && !x.c.toLowerCase().includes(own.toLowerCase()) && !/muri|securityhealth|defender|mcafee|realtek|rtkaud|synaptics|elan|touchpad/i.test(x.n + x.c));
-      group('Starts with Windows', 'It can still be opened by hand', st.map((x) => { const exe = (x.c.match(/([^\\/"]+\.exe)/i) || [])[1] || '', k = known(exe); return { id: 'start:' + x.w + ':' + x.n, name: x.n.replace(/_[0-9A-F]{16,}$/i, '').replace(/\.(lnk|vbs|bat|cmd)$/i, ''), why: k ? k[1] : 'Muri doesn’t know this one', act: x.mine ? 'start' : 'startpage', key: x.w + ':' + x.n, b: x.mine ? 'Don’t start it' : 'Open settings' }; }));
+      group('Starts with Windows', 'It can still be opened by hand', st.map((x) => { const exe = (x.c.match(/([^\\/"]+\.exe)/i) || [])[1] || '', k = known(exe) || (x.w === 'p' && [storeName(x.n).split(' ')[0], storeName(x.n).replace(/ |Desktop$/g, '')].map((q) => known(q + '.exe')).find(Boolean)); return { id: 'start:' + x.w + ':' + x.n, name: (x.w === 'p' ? storeName(x.n) : x.n).replace(/_[0-9A-F]{16,}$/i, '').replace(/\.(lnk|vbs|bat|cmd)$/i, ''), why: k ? k[1] : 'Muri doesn’t know this one', act: x.mine ? 'start' : 'startpage', key: x.w + ':' + x.n, b: x.mine ? 'Don’t start it' : 'Open settings' }; }));
     }
     const rest = apps.filter((a) => !a.wins && !sys(a) && !known(a.key) && a.mb >= 150 && !/^vmmem/i.test(a.key)).slice(0, 5); group('Also running', 'Muri doesn’t know these, so it leaves them to you', rest.map((a) => ({ id: 'also:' + a.key, ...tidy(a), why: '', mb: a.mb, act: '' })));
     for (const i of G.flatMap((g) => g.items)) { if (i.path) i.icon = await memory.iconOf(i.path); delete i.path; }
@@ -106,7 +123,12 @@ module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSetting
     if (what === 'end') { if (!app || app.wins || memory.system(app) || app.me || !known(key)?.[2]) return done(false, 'It’s no longer there.'); const r = await ask('end ' + b64(key)); await new Promise((s) => setTimeout(s, 700)); return done(r.startsWith('ok'), 'Windows didn’t let Muri end it.'); }
     if (what === 'shut') { const r = await memory.act('close', key); return done(r.did?.ok !== false, r.did?.error); }
     if (what === 'chip') { if (!app?.path || app.me) return done(false, 'It’s no longer there.'); return done((await ask(`prefer 1 ${b64(app.path)}`)) === 'ok', 'Windows didn’t accept it.'); }
-    if (what === 'start') { const [w, ...n] = key.split(':'); return done((await ask(`start ${w === 'f' ? 'f' : 'u'} 0 ${b64(n.join(':'))}`)) === 'ok', 'Windows didn’t accept it.'); }
+    if (what === 'start') { const [w, ...n] = key.split(':'); return done((await ask(`start ${'fp'.includes(w) ? w : 'u'} 0 ${b64(n.join(':'))}`)) === 'ok', 'Windows didn’t accept it.'); }
+    if (what === 'svc') {
+      const back = key === 'on', l = back ? (cfg.rested || []) : (await extras()).filter((x) => !kept().includes('svc:' + x.n)).map((x) => x.n); if (!l.length) return done(true); const names = l.map((n) => `'${n.replace(/'/g, "''")}'`).join(',');
+      const r = await elevate(back ? `foreach ($n in ${names}) { try { Set-Service $n -StartupType Automatic; Start-Service $n } catch {} }; exit 0` : `foreach ($n in ${names}) { try { Set-Service $n -StartupType Manual; Stop-Service $n -Force } catch {} }; exit 0`); if (!r.ok) return done(false, r.error);
+      const still = new Set((await extras()).map((x) => x.n)); cfg.rested = back ? l.filter((n) => !still.has(n)) : [...new Set([...(cfg.rested || []), ...l.filter((n) => !still.has(n))])]; save(); const bad = l.filter((n) => still.has(n) !== back).length; return done(!bad, `${bad} didn’t change.`); // read back from Windows, not assumed
+    }
     if (what === 'startpage') { openSettings('ms-settings:startupapps'); return state(); }
     if (what === 'plan') { const ok = await set('plan', BALANCED); return done(ok, 'Windows didn’t accept it.'); }
     if (what === 'hz') { await look(); return done(await set('hz', p.calm), 'The screen didn’t accept it.'); }
@@ -116,4 +138,4 @@ module.exports = ({ cfg, save, ask, send, memory, relaunch, resting, openSetting
   function beat() { clearTimeout(timer); if (!stopped) timer = setTimeout(async () => { if (!busy) { await look().catch(() => {}); await auto().catch(() => {}); tell(); } beat(); }, p?.ac ? 60000 : 30000); }
   return { start: async () => { await settle().catch(() => {}); beat(); }, stop: () => { stopped = true; clearTimeout(timer); }, act, go, settle, state, mode, leave: async () => { if (mode() !== 'day') { const f = relaunch; relaunch = () => {}; await go('day'); relaunch = f; } } };
 };
-Object.assign(module.exports, { read, target, known, BALANCED, BEST, ECO, NONE });
+Object.assign(module.exports, { read, target, known, EXTRA, storeName, BALANCED, BEST, ECO, NONE });

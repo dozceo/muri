@@ -90,9 +90,18 @@ public static class MuriPower {
     StringBuilder s = new StringBuilder(); object[][] all = { new object[] { "u", Registry.CurrentUser, RUN, "Run" }, new object[] { "m", Registry.LocalMachine, RUN, "Run" }, new object[] { "w", Registry.LocalMachine, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32" } };
     foreach (object[] a in all) using (RegistryKey k = ((RegistryKey)a[1]).OpenSubKey((string)a[2])) if (k != null) foreach (string n in k.GetValueNames()) if (n != "") Add(s, (string)a[0], On((RegistryKey)a[1], (string)a[3], n), (string)a[0] == "u", n, Convert.ToString(k.GetValue(n)));
     string f = Environment.GetFolderPath(Environment.SpecialFolder.Startup); if (Directory.Exists(f)) foreach (string p in Directory.GetFiles(f)) { string n = Path.GetFileName(p); if (!n.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) Add(s, "f", On(Registry.CurrentUser, "StartupFolder", n), true, n, p); }
+    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(STORE)) if (k != null) foreach (string p in k.GetSubKeyNames()) using (RegistryKey q = k.OpenSubKey(p)) if (q != null) foreach (string t in q.GetSubKeyNames()) using (RegistryKey r = q.OpenSubKey(t)) { object v = r == null ? null : r.GetValue("State"); if (v is int && r.GetValue("UserEnabledStartupOnce") != null) Add(s, "p", (int)v == 2, true, p + "\\" + t, ""); } // Store programs: 2 is on, 1 is off by you
     return s.Length == 0 ? "-" : s.ToString();
   }
+  const string STORE = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
+  // services that start by themselves and aren't Windows' own shared ones: name,shown name,file;...
+  public static string Services() {
+    StringBuilder s = new StringBuilder(); using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services")) if (k != null) foreach (string n in k.GetSubKeyNames()) try { using (RegistryKey q = k.OpenSubKey(n)) {
+      if (q == null) continue; object st = q.GetValue("Start"), ty = q.GetValue("Type"); if (!(st is int) || (int)st != 2 || !(ty is int) || ((int)ty & 0x30) == 0) continue; string f = Convert.ToString(q.GetValue("ImagePath")); if (f == "" || f.IndexOf("svchost.exe", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+      string d = Convert.ToString(q.GetValue("DisplayName")); int i = d.LastIndexOf(';'); if (d.StartsWith("@")) d = i > 0 ? d.Substring(i + 1) : n; s.Append(s.Length > 0 ? ";" : "").Append(B64(n)).Append(',').Append(B64(d)).Append(',').Append(B64(f)); } } catch { } return s.Length == 0 ? "-" : s.ToString();
+  }
   public static string Start(string where, string name, bool on) {
+    if (where == "p") { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(STORE + "\\" + name, true)) { if (k == null) return "no"; k.SetValue("State", on ? 2 : 1, RegistryValueKind.DWord); return (int)k.GetValue("State") == (on ? 2 : 1) ? "ok" : "no"; } }
     if (where != "u" && where != "f") return "admin"; string sub = where == "u" ? "Run" : "StartupFolder"; byte[] b = new byte[12]; b[0] = (byte)(on ? 2 : 3); if (!on) BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(b, 4);
     using (RegistryKey k = Registry.CurrentUser.CreateSubKey(OK + sub)) k.SetValue(name, b, RegistryValueKind.Binary); return On(Registry.CurrentUser, sub, name) == on ? "ok" : "no";
   }
