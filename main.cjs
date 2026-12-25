@@ -425,7 +425,7 @@ handle('pc:openWith', (tool, d) => pc.openWith(String(tool), d));
 handle('pc:pickFolder', (from) => pc.pickFolder(typeof from === 'string' ? from : ''));
 handle('pc:show', (p) => { if (typeof p === 'string' && path.isAbsolute(p) && fs.existsSync(p)) { shell.showItemInFolder(p); return { ok: true }; } return { ok: false, error: 'Not found' }; });
 handle('pc:rebuild', () => { pc.rebuild(); return { ok: true }; });
-handle('room:dictate', () => say()); // Windows voice typing writes into the small window
+handle('room:dictate', async (here) => (here && IS_WIN ? { ok: (await ask('dictate')) === 'ok' } : say())); // Windows voice typing writes into the small window
 handle('room:quick', (mode) => { openQuick(mode === 'note' ? 'note' : 'find'); return { ok: true }; });
 handle('room:do', (d) => { if (!d || typeof d !== 'object') return { ok: false }; const quiet = d.cmd === 'thought' || (d.cmd === 'act' && Array.isArray(d.act) && d.act[0] === 'timer'); if (!quiet) { hideQuick(); setTimeout(bringForward, 60); } toRoom(JSON.parse(JSON.stringify(d))); return { ok: true }; });
 // the laptop: your windows, volume, health, a look in a file, new versions (desk.cjs)
