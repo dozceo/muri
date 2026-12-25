@@ -50,6 +50,7 @@ body.dark #hover,body.dark #tip,body.dark #toast{background:rgba(48,58,68,.96);c
 body.dark #inbox,body.dark #block,body.dark #slot,body.dark #aideck{background:rgba(24,30,36,.94)}
 body.dark #reader .rs canvas,body.dark #reader .rs iframe{filter:invert(.9) hue-rotate(180deg)}
 body.dark #film{background:#0e1114}body.dark #deckframe{filter:invert(.9) hue-rotate(180deg)}body.dark #wboard{background:#22282d}
+body.dark #memo .mm .on{background:#e4eaee;color:#1d2730}body.dark #memo .mk{background:#e4eaee;color:#1d2730}
 body.dark .bk{box-shadow:0 34px 70px rgba(0,0,0,.7),0 0 0 9px #3d2a1c}body.dark .bk.ep,body.dark .bk .pg,body.dark .pg.no{background:#211e1a}
 body.dark ::placeholder{color:#93a0ab}body.dark :is(input,select,textarea){color-scheme:dark}body.dark option{background:#252d35;color:#f0f3f5}
 `;
