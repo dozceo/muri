@@ -849,7 +849,8 @@ $('#gear').addEventListener('click', () => openSettings());
 $('#search').addEventListener('click', () => openPalette());
 addEventListener('keydown', (e) => {
   if (desk?.isOpen() && desk.key(e)) return; if (reader.isOpen() && reader.key(e)) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openPalette(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (apps.isOpen()) apps.close(); return openPalette(); }
+  if (apps.isOpen()) { if (e.key === 'Escape') apps.close(); return; }
   if (e.key === 'Escape' && $('#settings.on')) return closeSettings(); if (work.isOpen()) { if (e.key === 'Escape') work.close(); return; }
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && view === 'board') { e.preventDefault(); return wboard.undo(); }

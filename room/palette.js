@@ -6,7 +6,7 @@ import * as TH from './thoughts.js';
 import { hear, tell } from './saying.js';
 import { all as books } from './books.js';
 import { parseTimer } from './timer.js';
-import { APP, MODES, MODE_INFO, getApps, store, SOURCES, blocksFor, openTarget } from './data.js';
+import { APP, MODES, MODE_INFO, getApps, store, SOURCES, blocksFor, openTarget, lsGet } from './data.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TONE = ['#2a9f90', '#4f74dc', '#d9567a', '#b98d2e', '#7a5cc2', '#4a8a58']; const tone = (s) => TONE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TONE.length];

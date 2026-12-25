@@ -168,7 +168,7 @@ async function act(t) {
       if (a === 'save-look') { lsSet('closeAt', v('c-close')); lsSet('focusDark', c('c-dark')); lsSet('level', Number(v('c-level'))); H.levelChanged(); H.dayChanged(); if (v('c-room') !== H.roomLook()) { saveCustom(n); return H.act(['look', v('c-room')]); } lsSet('light', v('c-light')); lsSet('scrollSpeed', Number(v('c-scroll')) || 1); lsSet('intro', v('c-intro')); lsSet('leftCard', c('c-left')); H.petChanged(c('c-pet'), c('c-petfly'), Number(v('c-petsize'))); } saveCustom(n); H.customChanged(); H.lightChanged(); render(); return done('Look updated');
     }
     if (a === 'save-adapt') { lsSet('adapt', { folders: c('ad-folders'), letters: c('ad-letters'), sunday: c('ad-sunday') }); H.adaptNow?.(); return done('Saved'); } if (a === 'week-now') { H.closePanels(); return H.act(['week']); }
-    if (a === 'theme') { setLook(e.target.closest('[data-theme]').dataset.theme); return render(); }
+    if (a === 'theme') { setLook(t.dataset.theme); return render(); }
     if (a === 'pet-back') { await dropPetFile(); H.petChanged(); return done(conf.pet ? 'Back again' : 'Taken out'); }
     if (a === 'brief-copy') { try { await navigator.clipboard.writeText(workBrief()); return done('Copied', 'Paste it into any AI chat.'); } catch (e) { return done('Couldn’t copy', 'Save it as a file instead.'); } }
     if (a === 'brief-save') { await saveFile('WORK.md', workBrief(), 'text/markdown'); return; }
