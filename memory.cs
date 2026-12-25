@@ -117,7 +117,7 @@ public static class MuriMem {
   }
 
   // total,free,limit,limitFree,packed,sound,squeezes(0 off, 1 on, 2 can't tell)#key,processes,MB,cpuMs,ioKB,windows,shows,sound,nap,secondsSinceFront,path,name,handle;...
-  public static string Look(uint own) {
+  public static string Look(uint own, bool every) { // every: small ones and helpers too, for the scan
     Watch(); SetThreadDpiAwarenessContext(new IntPtr(-4));
     STATUS m = new STATUS(); m.n = (uint)Marshal.SizeOf(typeof(STATUS)); GlobalMemoryStatusEx(ref m);
     List<Proc> l = All(); Own(l); Dictionary<string, App> apps = new Dictionary<string, App>(); Dictionary<uint, Proc> by = new Dictionary<uint, Proc>(); Bag<string> mine = new Bag<string>(); long packed = -1;
@@ -144,7 +144,7 @@ public static class MuriMem {
     List<App> o = new List<App>(apps.Values); o.Sort(delegate(App a, App b) { return b.mem.CompareTo(a.mem); }); StringBuilder t = new StringBuilder(); CultureInfo c = CultureInfo.InvariantCulture;
     t.Append(m.total >> 20).Append(',').Append(m.avail >> 20).Append(',').Append(m.limit >> 20).Append(',').Append(m.free >> 20).Append(',').Append(Math.Max(0, packed) >> 20).Append(',').Append(deaf ? 0 : 1).Append(',').Append(Squeezes(packed >= 0)).Append('#'); int k2 = 0;
     foreach (App a in o) {
-      if ((k2 >= 40 || a.mem < (30L << 20)) && a.wins == 0) continue; string f; if (!paths.TryGetValue(a.key, out f)) { f = a.list.Count > 0 ? PathOf(a.list[0].pid) : ""; paths[a.key] = f; } bool nap; lock (gate) nap = napping.ContainsKey(a.key);
+      if ((k2 >= (every ? 500 : 40) || a.mem < ((every ? 1L : 30L) << 20)) && a.wins == 0) continue; string f; if (!paths.TryGetValue(a.key, out f)) { f = a.list.Count > 0 ? PathOf(a.list[0].pid) : ""; paths[a.key] = f; } bool nap; lock (gate) nap = napping.ContainsKey(a.key);
       if (k2++ > 0) t.Append(';'); t.Append(B64(a.key)).Append(',').Append(a.count).Append(',').Append(a.mem >> 20).Append(',').Append(a.cpu).Append(',').Append(a.io >> 10).Append(',').Append(a.wins).Append(',').Append(a.seen ? 1 : 0).Append(',').Append(a.sound ? 1 : 0).Append(',').Append(nap ? 1 : 0).Append(',')
         .Append(((uint)unchecked(now - used[a.key]) / 1000).ToString(c)).Append(',').Append(B64(f)).Append(',').Append(B64(f == "" ? "" : TitleOf(f))).Append(',').Append(a.first.ToInt64()).Append(',').Append(mine.Contains(a.key) ? 1 : 0);
     }

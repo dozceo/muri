@@ -69,6 +69,6 @@ module.exports = ({ cfg, save, ask, send, data, pids, resting, covered, iconFor,
   }
   const squeeze = () => elevate('try { Set-Service SysMain -StartupType Automatic; Start-Service SysMain; Enable-MMAgent -MemoryCompression; exit 0 } catch { exit 3 }');
   async function start() { try { const s = fs.readFileSync(FILE, 'utf8').trim(); if (/^[\d:,]+$/.test(s)) await ask('putright ' + s); fs.rmSync(FILE, { force: true }); } catch (e) { /* nothing was left napping */ } await look().catch(() => {}); beat(); }
-  return { start, look, act, state, elevate, raw: () => now?.apps || [], squeezes: () => now?.squeezes, nameOf, system, GAMES, iconOf: async (f) => { try { return (await iconFor(f)) || ''; } catch (e) { return ''; } }, stop: () => { stopped = true; clearTimeout(timer); try { fs.rmSync(FILE, { force: true }); } catch (e) { /* no file */ } } };
+  return { start, look, act, state, elevate, every: async () => read(await ask('mem ' + process.pid + ' all'))?.apps || [], raw: () => now?.apps || [], squeezes: () => now?.squeezes, nameOf, system, GAMES, iconOf: async (f) => { try { return (await iconFor(f)) || ''; } catch (e) { return ''; } }, stop: () => { stopped = true; clearTimeout(timer); try { fs.rmSync(FILE, { force: true }); } catch (e) { /* no file */ } } };
 };
 Object.assign(module.exports, { read, levelOf, nameOf, mayNap });

@@ -234,7 +234,7 @@ while ($true) {
       'vol' { Use-Win; $r = if ($p.Length -gt 1) { [MuriWin]::SetVolume([float]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)) } else { [MuriWin]::Volume() } }
       'dictate' { Use-Win; $r = [MuriWin]::Dictate() }
       'mute' { Use-Win; $r = [MuriWin]::SetMute($p[1] -eq '1') }
-      'mem' { Use-Mem; $r = [MuriMem]::Look([uint32]$p[1]) }
+      'mem' { Use-Mem; $r = [MuriMem]::Look([uint32]$p[1], ($p.Length -gt 2)) }
       'nap' { Use-Mem; $r = [MuriMem]::Nap((Text64 $p[2]), $p[1] -eq '1') }
       'wake' { Use-Mem; $r = [MuriMem]::Wake((Text64 $p[1])) }
       'wakeall' { $r = if ($script:memOk) { [MuriMem]::WakeAll() } else { 'ok -' } }
@@ -248,6 +248,7 @@ while ($true) {
       'prefer' { Use-Pow; $r = [MuriPower]::Prefer((Text64 $p[2]), [int]$p[1]) }
       'prefs' { Use-Pow; $r = [MuriPower]::Prefs($p[1]) }
       'starts' { Use-Pow; $r = [MuriPower]::Starts() }
+      'tasks' { $o = foreach ($t in Get-ScheduledTask) { if ($t.State -ne 'Disabled' -and $t.TaskPath -notlike '\Microsoft\*') { $x = ($t.Actions | ForEach-Object { [string]$_.Execute + ' ' + [string]$_.Arguments }) -join ' '; (@($t.TaskName, $t.TaskPath, $x) | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_)) }) -join ',' } }; $r = if ($o) { @($o) -join ';' } else { '-' } }
       'services' { Use-Pow; $r = [MuriPower]::Services() }
       'start' { Use-Pow; $r = [MuriPower]::Start($p[1], (Text64 $p[3]), $p[2] -eq '1') }
       'pack' { Use-Mem; $r = [MuriMem]::Pack($p[1]) }
