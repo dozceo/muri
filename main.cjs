@@ -27,17 +27,17 @@ if (!app.requestSingleInstanceLock()) { app.quit(); return; } // a second start 
 
 /* ---------- settings (%APPDATA%\Muri\config.json; the ingest key is encrypted with Windows DPAPI) ---------- */
 const CFG = path.join(app.getPath('userData'), 'config.json');
-const KEYS = require('./keys.cjs');
-const DEF = { desktopMode: true, startAtLogin: true, hotkey: 'Control+Alt+Space', findKey: 'Control+Alt+K', noteKey: 'Control+Alt+N', watchDownloads: true, hideOnLaunch: false, ingestKeyEnc: '', ingestUrl: '', shortcutMade: false, linePics: true, lookForUpdates: true, softGL: false, ...KEYS.DEF, ...(require('./package.json').muri?.keys || {}) };
+const KEYS = require('./keys.cjs'), MEMORY = require('./memory.cjs');
+const DEF = { desktopMode: true, startAtLogin: true, hotkey: 'Control+Alt+Space', findKey: 'Control+Alt+K', noteKey: 'Control+Alt+N', watchDownloads: true, hideOnLaunch: false, ingestKeyEnc: '', ingestUrl: '', shortcutMade: false, linePics: true, lookForUpdates: true, softGL: false, ...KEYS.DEF, ...(require('./package.json').muri?.keys || {}), nap: false, ...(require('./package.json').muri?.memory || {}) };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e) { /* first run */ }
 if (cfg.softGL) { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); } // no working graphics driver: draw the blueprint room on the processor
 const saveCfg = () => { try { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); } catch (e) { console.error(e); } };
 function ingestKey() { if (!cfg.ingestKeyEnc) return ''; try { return safeStorage.decryptString(Buffer.from(cfg.ingestKeyEnc, 'base64')); } catch (e) { return ''; } }
 const books = makeBooks({ cfg: () => cfg, save: () => saveCfg() });
-const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, ...(IS_WIN ? Object.fromEntries(KEYS.ALL.map((k) => [k, cfg[k]])) : {}), keysState: keys?.state() || 'off', watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, briefDir: brief?.dir() || '', booksDir: books.dir(), hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
+const publicCfg = () => ({ desktopMode: cfg.desktopMode, attached, startAtLogin: cfg.startAtLogin, hotkey: cfg.hotkey, findKey: cfg.findKey, noteKey: cfg.noteKey, ...(IS_WIN ? Object.fromEntries(KEYS.ALL.map((k) => [k, cfg[k]])) : {}), keysState: keys?.state() || 'off', watchDownloads: cfg.watchDownloads, indexed: pc?.stat.n || 0, hideOnLaunch: cfg.hideOnLaunch, linePics: cfg.linePics !== false, lookForUpdates: cfg.lookForUpdates !== false, softGL: !!cfg.softGL, nap: !!cfg.nap, briefDir: brief?.dir() || '', booksDir: books.dir(), hasIngestKey: !!cfg.ingestKeyEnc, ingestKey: '', version: app.getVersion(), desktopDir: app.getPath('desktop') });
 
-let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, brief = null, quick = null, roomUp = false, desk = null, keys = null, wantQuick = false, sayN = 0; const waiting = [], started = { room: 0 };
+let win = null, tray = null, hotkeyError = '', quitting = false, attached = false, pc = null, brief = null, quick = null, roomUp = false, desk = null, keys = null, memory = null, wantQuick = false, sayN = 0; const waiting = [], started = { room: 0 };
 
 /* ---------- desktop helper (PowerShell, kept running; see desk-helper.ps1) ---------- */
 let helper = null, helperBuf = '', helperQ = [], helperReady = null;
@@ -441,6 +441,7 @@ handle('desk:peek', (p) => desk.peek(p));
 handle('desk:newest', async (d, n) => { if (typeof d !== 'string' || !path.isAbsolute(d) || !fs.existsSync(d)) return []; const l = desk.newest(d, Math.min(8, Number(n) || 4)); await Promise.all(l.map(async (f) => { f.icon = await iconFor(f.path, path.extname(f.path).toLowerCase()); })); return l; });
 handle('desk:update', (asked) => (asked ? desk.updates(true) : desk.state()));
 handle('desk:install', () => desk.install());
+handle('room:memory', (what, key) => (memory ? memory.act(String(what), String(key || '')) : { ok: false }));
 handle('room:restart', () => again());
 handle('desk:goBack', () => desk.goBack());
 handle('desk:keep', () => desk.keep());
@@ -497,9 +498,10 @@ app.whenReady().then(() => {
     if (keys.state() === 'error') return toRoom({ cmd: 'toast', t: 'The Windows key works as before', s: 'Muri couldn’t watch it on this computer.' });
     if (cfg.keysTold) return; cfg.keysTold = true; saveCfg(); toRoom({ cmd: 'toast', t: 'Your Windows and Copilot keys open Muri now', s: 'Ctrl+Esc still opens Start. Change it in Settings, Windows app.' });
   } }); keys.apply(); for (const e of ['resume', 'unlock-screen']) require('electron').powerMonitor.on(e, () => keys.again());
-  createWindow(); registerHotkeys(); applyLogin(); makeShortcut(); makeTray(); watchDownloads(); watchDesktop(); setTimeout(() => { pc.start(); makeQuick(); desk.start(); if (process.argv.includes('--check-up')) setTimeout(() => desk.walk(), 9000); }, 4000); // after the room is up
+  if (IS_WIN) memory = MEMORY({ cfg, save: saveCfg, ask, send, data: app.getPath('userData'), iconFor: (f) => iconFor(f, path.extname(f).toLowerCase()), resting: () => resting, covered: () => attached ? resting : !win?.isFocused(), pids: () => app.getAppMetrics().map((m) => m.pid), tell: (t, b) => { if (!Notification.isSupported()) return; const n = new Notification({ title: t, body: b, silent: true, icon: ICON }); n.on('click', () => goIn(['memory'])); n.show(); } });
+  createWindow(); registerHotkeys(); applyLogin(); makeShortcut(); makeTray(); watchDownloads(); watchDesktop(); setTimeout(() => { pc.start(); makeQuick(); desk.start(); setTimeout(() => memory?.start(), 6000); if (process.argv.includes('--check-up')) setTimeout(() => desk.walk(), 9000); }, 4000); // after the room is up
   screen.on('display-metrics-changed', refit); screen.on('display-added', refit); screen.on('display-removed', refit);
 });
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); keys?.stop(); pc?.stop(); desk?.stop(); if (helper) { try { helper.stdin.write('quit\n'); } catch (e) { /* gone */ } } });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); keys?.stop(); memory?.stop(); pc?.stop(); desk?.stop(); if (helper) { try { helper.stdin.write('quit\n'); } catch (e) { /* gone */ } } });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });
