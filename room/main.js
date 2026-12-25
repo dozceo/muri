@@ -352,10 +352,10 @@ function updateRack() {
 }
 // pendant lamp
 const lamp = new THREE.Group(); put(lamp, BX, 0, BZ); room.add(lamp);
-add(lamp, put(cyl(0.004, 0.004, 0.36, M.black, 6), 0, RH - 0.18, 0));
+add(lamp, put(cyl(0.004, 0.004, 0.14, M.black, 6), 0, RH - 0.07, 0));
 const shadeG = new THREE.CylinderGeometry(0.05, 0.21, 0.2, 40, 1, true);
-add(lamp, put(mesh(shadeG, M.shade, { cast: false, recv: false }), 0, RH - 0.45, 0));
-add(lamp, put(mesh(new THREE.SphereGeometry(0.045, 24, 16), M.bulb, { cast: false, recv: false }), 0, RH - 0.51, 0));
+add(lamp, put(mesh(shadeG, M.shade, { cast: false, recv: false }), 0, RH - 0.23, 0));
+add(lamp, put(mesh(new THREE.SphereGeometry(0.045, 24, 16), M.bulb, { cast: false, recv: false }), 0, RH - 0.29, 0));
 const lampLight = new THREE.PointLight(0xffd29a, 3.2, 4.5, 2); lampLight.position.set(BX, RH - 0.56, BZ); scene.add(lampLight);
 zone('bench', bench);
 
@@ -457,13 +457,13 @@ function applyMurals() {
     murals.add(put(decal(t.left, LW, H), -RW / 2 + 0.004, 0.1 + H / 2, BACK + LW / 2, 0, Math.PI / 2));
     murals.add(put(decal(t.back, BW, H), -RW / 2 + BW / 2, 0.1 + H / 2, BACK + 0.004));
   }
-  if (custom.words.on) murals.add(put(decal(wordsMural(light(custom.words), 1.43, 2.2), 1.43, 2.2), 2.335, 1.6, BACK + 0.004));
+  if (custom.words.on) murals.add(put(decal(wordsMural(light(custom.words), 1.3, 2.2), 1.3, 2.2), 2.27, 1.6, BACK + 0.004));
   if (custom.quote.on) { const w = 3.05, h = 1.94; murals.add(put(decal(quoteFrame(light(custom.quote), w, h, [0.345, 0.325, 2.41, 1.45]), w, h), 0.075, 2.83 - h / 2, BACK + 0.005)); }
   kick();
 }
 
 // floor plant (front-right)
-const fp = new THREE.Group(); put(fp, RW / 2 - 0.45, 0, BACK + 0.5); room.add(fp);
+const fp = new THREE.Group(); put(fp, RW / 2 - 0.3, 0, BACK + 0.5); room.add(fp);
 add(fp, put(cyl(0.21, 0.17, 0.42, M.terracotta), 0, 0.21, 0));
 add(fp, put(cyl(0.2, 0.2, 0.02, std({ color: 0x3b2a1e, roughness: 1 })), 0, 0.41, 0));
 add(fp, fiddle());
@@ -566,7 +566,7 @@ let desk = null, desking = false; async function makeFilm(id) { if (desking) ret
 const den = createDen({ env: scene.environment, renderer, canvas, kick: () => kick(), shadows: () => { renderer.shadowMap.needsUpdate = true; }, reduced: () => reduced(), wood: M.floor, hooks: { speak: (w) => speak(w), greet: () => petSays(), toast: (a, b) => toast(a, b), go: (s) => denGo(s), dark: () => isDark(), battery: () => power.battery, photo: async () => { sayEl.classList.remove('on'); renderNow(); const u = await new Promise((r) => canvas.toBlob(r, 'image/png')); if (!u) return; await saveFile('Picture ' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.png', u, 'image/png'); toast('Picture taken', APP ? 'It’s in Downloads.' : ''); } } });
 function cam() { return sc === 'house' ? house.camera : sc === 'library' ? library.camera : sc === 'den' ? den.camera : camera; }
 let houseUp = false; function buildHouse() { if (houseUp) return; houseUp = true; if (LINES) house.scene.background = null; house.layout(); house.setDay(dayNow()); house.liftTo('ops', true); setTimeout(() => house.liftTo('studio'), 900); }
-function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : n === 'den' ? den.scene : scene; renderPass.camera = gtao.camera = cam(); renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || n === 'den' || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
+function setScene(n) { sc = n; const h = n === 'house'; renderPass.scene = gtao.scene = h ? house.scene : n === 'library' ? library.scene : n === 'den' ? den.scene : scene; renderPass.camera = gtao.camera = cam(); gtao.enabled = perf.ao && n !== 'library' && n !== 'den'; renderer.shadowMap.needsUpdate = true; document.body.classList.toggle('inhouse', h); document.body.classList.toggle('nite', LINES || n === 'den' || (h ? dayNow() : amb) < 0.4); labelsEl.style.display = n !== 'room' ? 'none' : ''; }
 
 /* ---------------- camera views: each says how much width it must show, so it also fits an upright phone ---------------- */
 const V = {
@@ -704,10 +704,10 @@ function deliver(to) {
   });
 }
 // the bench clears itself for a blueprint, a mat, or one card: things shrink into the wood one after another, and come back after
-const bigBox = [wins.root], paperwork = [...blockObjs, ...keyObjs, ledger.root, cup, mug, stand]; const CLEARS = { ledger: [tray, ...paperwork.filter((o) => o !== ledger.root)], mat: [tray, ...paperwork], focus: paperwork, card: paperwork, plan: [...bigBox, pet.group, clock.group, tray, ...paperwork.slice(0, -1), radio.group, focus.lamp, mats.group] }; CLEARS.start = [...bigBox, pet.group, tray, ...paperwork, radio.group, mats.cabinet, ...mats.fronts, crate]; const clears = {}, gone = new Set(), full = new Map(); const clutter = [...new Set(Object.values(CLEARS).flat())];
+const bigBox = [wins.root], paperwork = [...blockObjs, ...keyObjs, ledger.root, cup, mug, stand]; const CLEARS = { ledger: [tray, ...paperwork.filter((o) => o !== ledger.root)], mat: [tray, ...paperwork], focus: paperwork, card: paperwork, plan: [...bigBox, pet.group, clock.group, tray, ...paperwork.slice(0, -1), radio.group, focus.lamp, mats.group] }; CLEARS.start = [...bigBox, pet.group, tray, ...paperwork, radio.group, mats.cabinet, ...mats.fronts, crate]; const clears = {}, gone = new Set(), full = new Map(), own = new Map(); const clutter = [...new Set(Object.values(CLEARS).flat())];
 function clear(why, on) {
   clears[why] = on; if (why === 'plan' && started) setTimeout(() => closing.check(), 40); const want = new Set(Object.keys(clears).filter((k) => clears[k]).flatMap((k) => CLEARS[k])); let i = 0; clutter.forEach((o) => {
-    const off = want.has(o); if (off === gone.has(o)) return; if (!full.has(o)) full.set(o, o.scale.x); if (off) gone.add(o); else gone.delete(o); const s = full.get(o); animate(reduced() ? 1 : off ? 240 : 420, (k) => { const e = off ? 1 - k * k : backOut(k); o.scale.setScalar(Math.max(0.0001, e * s)); o.visible = e > 0.01; }, reduced() ? 0 : i++ * 22 + (off ? 0 : 60), () => { const h = gone.has(o); o.scale.setScalar(h ? 0.0001 : s); o.visible = !h; });
+    const off = want.has(o); if (off === gone.has(o)) return; if (!full.has(o)) full.set(o, o.scale.x); if (off) { gone.add(o); if (!own.has(o)) own.set(o, o.visible); } else gone.delete(o); const mine = own.get(o); /* one that was already hidden (a rolled-up mat) stays hidden on the way back */ const s = full.get(o); animate(reduced() ? 1 : off ? 240 : 420, (k) => { const e = off ? 1 - k * k : backOut(k); o.scale.setScalar(Math.max(0.0001, e * s)); if (mine) o.visible = e > 0.01; }, reduced() ? 0 : i++ * 22 + (off ? 0 : 60), () => { const h = gone.has(o); o.scale.setScalar(h ? 0.0001 : s); if (mine) o.visible = !h; if (!h) own.delete(o); });
   });
 }
 const clearBench = (on) => clear('plan', on);
@@ -1053,7 +1053,7 @@ function frame(now) {
   }
   if (!moving && wasMoving) { dirty = true; renderer.shadowMap.needsUpdate = true; }
   wasMoving = moving; if (!dirty) return;
-  if (moving && wasRaw) slowMs += (Math.min(80, now - wasRaw) - slowMs) * 0.06; wasRaw = moving ? now : 0; const lite = moving && (perf.runs !== 'beautiful' || slowMs > 15.5); // smooth movement comes before glow gtao.enabled = perf.ao && !lite && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom && !lite;
+  if (moving && wasRaw) slowMs += (Math.min(80, now - wasRaw) - slowMs) * 0.06; wasRaw = moving ? now : 0; const lite = moving && (perf.runs !== 'beautiful' || slowMs > 15.5); /* smooth movement comes before glow */ gtao.enabled = perf.ao && !lite && sc !== 'library' && sc !== 'den'; bloom.enabled = perf.bloom && !lite;
   aimCamera(); composer.render(); placeOverlay(!tween && !glide.state.on); dirty = false; frames++;
   if (frames === 1) { document.body.classList.add('ready'); requestAnimationFrame(() => (window.muriIntro ? window.muriIntro.ready() : document.body.classList.add('opened'))); }
 }

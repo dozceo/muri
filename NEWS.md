@@ -1,5 +1,11 @@
 # What's new
 
+## 3.7.1
+- Fixed: a huge grey disc could stand in front of the bench after a blueprint was rolled up
+- Fixed: the bookshelf close-up showed black behind the books
+- Fixed: the soft-shadow and glow effects now ease off while the room is moving, as they were meant to
+- The plant no longer covers the wall words, and the lamp no longer hides the name under the quote
+
 ## 3.7
 - The scan puts similar things together: HP and OMEN helpers, phone and remote control, browsers in the background, chat, game launchers, widgets and so on. Tick a whole group or open it and pick
 - One button ends everything you ticked and stops it from starting with Windows: its startup entry, its service and its scheduled task. Windows asks you once
