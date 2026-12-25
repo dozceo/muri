@@ -1,5 +1,11 @@
 # What's new
 
+## 3.1
+- Scrolling follows your fingers. The room moves as far as they do, at once, passes one place after another and settles softly. How fast: Settings, Look, Scrolling
+- Your Windows apps are in Muri. The ones you pin stand in the room; all of them are under Apps (key W). Each has an icon of Muri's own. Right-click one to change its symbol, colour, picture or name, or to put it on your Windows desktop with that icon
+- Muri has its own icon in the Start menu and on the Desktop
+- Tap your companion and you are in its own rooms. Feed it, wash it, play, dress it up, put it to bed, tickle it, and talk to it: it says your words back in its own voice
+
 ## 3.0.2
 - Dark mode for everything: the room, every panel, the film desk, your books and the small search window. Settings, Look: light, dark, or the same as this computer. Or search for Dark mode
 
