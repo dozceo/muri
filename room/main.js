@@ -1080,7 +1080,7 @@ async function boot(saved) {
   setInterval(() => { if (document.hidden) return; if (store.live) refresh(); }, 60000); setInterval(() => { if (!document.hidden && gmailOn()) loadGmail().then(() => refresh(true)); }, 300000);
 }
 let booted = false; const once = (s) => { if (booted) return; booted = true; boot(s); };
-manager.onLoad = () => { if (hot?.ready) hot.ready((d) => once(d)); else once(hot?.data); }; setTimeout(() => once(hot?.data), 15000);
+window.muriStep?.(0.7); manager.onProgress = (_u, n, all) => window.muriStep?.(0.7 + (0.25 * n) / Math.max(1, all)); manager.onLoad = () => { window.muriStep?.(0.95); if (hot?.ready) hot.ready((d) => once(d)); else once(hot?.data); }; setTimeout(() => once(hot?.data), 15000);
 // After sleep, a graphics driver reset or a game taking the card, Windows can take the picture away. Set the room up again where you were.
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); resting = true; document.body.classList.add('redraw'); let n = []; try { n = JSON.parse(sessionStorage.getItem('muri.lost') || '[]').filter((t) => Date.now() - t < 300000); } catch (x) { /* no storage */ }

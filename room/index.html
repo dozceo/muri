@@ -58,6 +58,7 @@ body.redraw canvas{opacity:0;transition:opacity .3s}
 #toast.on{opacity:1;transform:translate(-50%,0)}#toast b{font-size:14px}#toast span{font-size:13px;color:#c9d3db;margin-left:8px}
 #loading{position:fixed;inset:0;z-index:20;background:#ffc531}#loading canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #loading.open{background:none}body.opened #loading{display:none}
+#wait{position:fixed;left:50%;bottom:calc(11vh + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:21;width:min(300px,calc(100vw - 48px));text-align:center;font:600 14px/1.45 'Space Grotesk',system-ui,sans-serif;color:#1d2730;opacity:0;visibility:hidden;transition:opacity .3s}#wait.on{opacity:1;visibility:visible}body.ready.opened #wait{display:none}#wait u{display:block;height:5px;border-radius:3px;background:rgba(29,39,48,.14);overflow:hidden;margin-bottom:12px}#wait u i{display:block;height:100%;width:4%;background:#e0262c;border-radius:3px;transition:width .35s}#wait p{margin:0 0 12px}#wait div[hidden]{display:none!important}#wait div{display:flex;gap:8px;justify-content:center}#wait button{border:0;border-radius:12px;padding:12px 16px;font:700 14px 'Space Grotesk',system-ui,sans-serif;background:#1d2730;color:#fff;cursor:pointer}#wait button+button{background:rgba(29,39,48,.12);color:#1d2730}
 #fade{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:0}#fade.on{opacity:1}#fade.out{opacity:0;transition:opacity .55s ease}
 body.dropping::after{content:attr(data-drop);position:fixed;inset:60px;border:3px dashed rgba(255,255,255,.9);border-radius:24px;display:grid;place-items:center;font:700 22px 'Space Grotesk';color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none;z-index:8}
 
@@ -384,7 +385,21 @@ body.gliding :is(#dock,#top,#search,.pbar,#hover,#tip,#backb,#say){-webkit-backd
 <div id="tip"></div>
 <div id="toast" role="status"><b></b><span></span><button hidden></button></div>
 <div id="loading" role="img" aria-label="Muri is opening"></div>
+<div id="wait" role="status"><u><i></i></u><p></p><div hidden><button data-w="again">Try again</button><button data-w="light">Open the light version</button></div></div>
 <script>
+// How far the opening is, and a way out when it doesn't get there: never a still picture with no word.
+(function () {
+  var el = document.getElementById('wait'), p = el.querySelector('p'), bar = el.querySelector('i'), acts = el.querySelector('div'), at = 0, from = Date.now(), bad = '', over = function () { var c = document.body.classList; return c.contains('ready') && c.contains('opened'); };
+  window.muriStep = function (k) { at = Math.max(at, k); bar.style.width = Math.round(4 + at * 96) + '%'; };
+  var say = function () {
+    if (over()) return clearInterval(tick); var s = (Date.now() - from) / 1000, slow = s > 40; if (at < .29) window.muriStep(.28 * (1 - Math.exp(-s / 9))); if (s < 3.5 && !bad) return; el.classList.add('on');
+    p.textContent = bad ? bad : at >= .95 ? 'Putting everything in its place' : slow ? 'This is taking long. Your internet may be slow.' : 'Bringing your room in, ' + Math.round(at * 100) + '%'; acts.hidden = !(bad || slow);
+  }, tick = setInterval(say, 400);
+  var fail = function (m) { if (over() || bad) return; bad = m; say(); };
+  addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'SCRIPT') { if (!/intro/.test(t.src)) fail('Part of Muri didn’t arrive. Check your internet.'); } else if (e.message && !over()) { var m = String(e.message); setTimeout(function () { if (!over()) fail(/webgl/i.test(m) ? 'This device couldn’t start the 3D picture.' : 'Muri couldn’t open: ' + m.slice(0, 120)); }, 6000); } }, true);
+  addEventListener('unhandledrejection', function (e) { var m = String(e.reason && e.reason.message || e.reason || ''); setTimeout(function () { if (!over() && at < 1) fail(/webgl/i.test(m) ? 'This device couldn’t start the 3D picture.' : 'Muri couldn’t open: ' + m.slice(0, 120)); }, 6000); });
+  acts.addEventListener('click', function (e) { var w = e.target.getAttribute('data-w'); if (!w) return; try { sessionStorage.setItem('muri.quiet', '1'); if (w === 'light') { localStorage.setItem('muri.bench.perf', JSON.stringify({ preset: 'phone', scale: .75, shadow: 1024, msaa: 0, ao: false, bloom: false })); sessionStorage.setItem('muri.small', '1'); } } catch (x) { } location.reload(); });
+})();
 // Reel A plays in a worker while the room loads, stops on the Muri logo, then the football opens onto the room.
 (function () {
   var box = document.getElementById('loading'), q = new URLSearchParams(location.search), get = function (s, k) { try { return s.getItem(k); } catch (e) { return null; } }, put = function (s, k, v) { try { s.setItem(k, v); } catch (e) { } };
